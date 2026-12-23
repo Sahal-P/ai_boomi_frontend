@@ -28,7 +28,8 @@ look. There is no migration, no flag and no new dependency.
 
 ## The page
 
-- Four stat tiles: new households, households now, active in the last 7 days and made a first
+- Five stat tiles: new households, households now, active in the last 7 days, saved a second entry
+  within a day of the first (24 December 2026, `docs/day-two-round/contract.md`) and made a first
   record.
 - **Households:** a line chart of all households and active ones.
 - **New households** and **Records saved:** column charts.

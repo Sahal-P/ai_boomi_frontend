@@ -641,10 +641,11 @@ See [the ad journey contract](ad-journey-round/contract.md).
     `receipts._self_serve`). Existing households never do.
 - **Malayalam from the first message.** "നമസ്കാരം FinBoy" is a greeting, and its script makes the
   welcome Malayalam. "Hi FinBoy" still shows no language, so it gets English.
-- **The welcome** asks for one entry first ("👉 Try it now: send *chai 20*"), and the
-  language-chosen reply ends with the same example.
-- **The first saved card** of a household with no earlier records adds `FIRST_SAVED` once: the
-  "this month" and budget hints. A later card or a household with earlier records gets none.
+- **The welcome** asks what the household last spent on, "like *chai 20*" (since 24 December 2026,
+  `docs/day-two-round/contract.md`), and the language-chosen reply ends with the same example.
+- **The first saved card** of a household with no earlier records adds `FIRST_SAVED` once: it asks
+  for one more entry, with "Add one more" in Category's place. A later card or a household with
+  earlier records gets neither.
 
 
 ## Changes Ask proposes (23 November 2026)
@@ -718,10 +719,14 @@ This builds on "Diary accuracy" above (`docs/totals-round/contract.md`).
 See `docs/evening-round/contract.md`.
 
 - **The offer.** After the reply to a saved entry, a household never asked gets one card: "Shall I
-  remind you at 8 pm to add the day's spending?" with Yes and No.
+  remind you at 8 pm to add the day's spending?" with Yes and No. It never follows a first entry,
+  and holds back while a new household's first-evening message is still to come.
+- **The first evening** (`EVENING_FIRST_ENABLED`, `docs/day-two-round/contract.md`). A household
+  that joined by itself gets one message at about 8 pm, once ever and without asking: "Today so
+  far: ₹50 on 2 things. Anything else today?" It always goes inside the 24-hour window.
 - **Switching.** "evening on" and "evening off" (Hindi and Malayalam too) switch it whenever the
   household likes. STOP still ends everything.
-- **The send.** On days the household hasn't written, a check-in goes out between 19:00 and
+- **The send.** On days the household hasn't written, a check-in goes out between 19:30 and
   21:00 IST: this month's spending so far, with Add now, Nothing today and Stop check-ins.
   - It is a free message inside the 24-hour window, otherwise the approved template.
   - On Sunday, the week's summary replaces it.
@@ -769,7 +774,8 @@ See `docs/first-day-round/contract.md`.
   transcript is written in its script, and a transcript written only in Malayalam gets a
   Malayalam reply. Nobody gets a Hindi reply from a misread script.
 - **Openers.** With no entries yet, "ok", "hi", "FinBoy", emoji alone or "how does this work" get
-  a how-to in the household's language, with no model call.
+  a how-to in the household's language, with no model call. With entries they get a line asking
+  for the next spend (see "Lists, clearing a day and short replies").
 - **Languages in words.** "Malayalathil para", "in English" and "हिंदी में बोलो" choose that reply
   language.
 - **Click-to-WhatsApp ads.** A new household's first message from such an ad records where it
@@ -787,6 +793,23 @@ See `docs/next-ad-round/contract.md`.
   Meta keeps the upload for up to 30 days; FinBoy keeps only the caption.
 - **Reply times.** `whatsapp.processed` logs milliseconds by part (`stages`): wait, download,
   speech, read, save, answer, reply and spoken. The written reply goes out before `spoken`.
+
+## Lists, clearing a day and short replies (24 December 2026)
+
+See `docs/day-two-round/contract.md`.
+
+- **List.** "list", "list yesterday", "कल की लिस्ट" or "ഇന്നത്തെ ലിസ്റ്റ്" shows the entries by date with
+  each day's total, 20 at most; "excel" has the rest. It is free for everyone. An entry waiting for
+  a check is marked ⚠️ and not counted.
+- **Clear today.** "clear today", "आज की एंट्री हटाओ" or "ഇന്നത്തെ എൻട്രികൾ മാറ്റൂ" asks first, then takes
+  out what was typed, said or photographed today. Nothing is deleted: the entries are rejected, and
+  one tap puts them all back for a day. Imported records stay.
+- **Short replies.** "ok", "thanks", 👍, "yes" and "hi" get one line asking for the next spend, and "how
+  does this work" gets the how-to, with no model call. They still reach Ask when the last thing it
+  said, in the past half hour, was a question. A typed "yes" or "no" to FinBoy's own last question,
+  like "Shall I remind you at 8 pm?", counts as its button.
+- **Amount.** The question names what is saved: "This is saved as ₹20. Send the right amount, like
+  400. If ₹20 is right, just send your next spend."
 
 ## Set up Premium from WhatsApp
 
@@ -812,11 +835,12 @@ chat. Until Razorpay verifies setup, web sign-in, Free features and account cont
 available. The offer shows the first ₹99 billing date in IST. The switch defaults to off. See
 [WhatsApp signup trial](subscription-round/razorpay.md#whatsapp-signup-trial).
 
-- **Free entries:** the diary saves the first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 2) typed
-  or spoken entries. Their welcome leaves out photos.
-- **Invitation:** Start My Free Trial follows the first saved entry's card once, in the reply's
-  offer slot. Since 13 December 2026 the evening check-in's offer follows it, in the follow-up
-  slot, while the household still has free entries (`docs/first-day-round/contract.md`).
+- **Free entries:** the diary saves the first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 5, 2 before
+  24 December 2026) typed or spoken entries. Their welcome leaves out photos.
+- **Invitation:** Start My Free Trial follows the third entry's card once
+  (`WHATSAPP_TRIAL_CARD_AFTER`, default 3), or the last free one if that comes sooner, in the
+  reply's offer slot. An entry corrected or put back isn't a new one. The evening check-in's offer
+  can follow it in the follow-up slot (`docs/day-two-round/contract.md`).
 - **Photos and statements:** they wait for the trial. A photo's reply says to type or say the
   entry instead.
 - **After the free entries:**

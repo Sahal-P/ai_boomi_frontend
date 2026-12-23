@@ -1096,3 +1096,35 @@ categories release") and adds:
   and columns.
 - `systemctl disable --now finboy-logs.timer` stops the copies. Removing the three voice lines makes
   Malayalam replies written only.
+
+## Day-two round release
+
+`feat/finboy-day-two` ([contract](day-two-round/contract.md)) is built on `feat/finboy-next-ad`, so it
+goes out with or after "Next-ad round release". It adds:
+- a new first day on WhatsApp, with the trial card after the third entry and five free entries;
+- one message on a new household's first evening, behind `EVENING_FIRST_ENABLED` (default false);
+- "list" and "clear today" in the chat, short fixed replies, and a Growth tile for second entries;
+- migration `0030_first_evening`: one more kind in `whatsapp_evening_sends` and two more card
+  purposes.
+
+**Release** (with the human's approval at the time):
+1. Backend first, as in "Next-ad round release" step 1, with `0029` and `0030`. Run the diary eval with
+   production's own reader (0 wrong). The new first day starts with the switch; nothing is sent
+   unasked yet.
+2. Push main to both repositories, which builds the website. The Growth page needs the new API.
+3. First evening: set `EVENING_FIRST_ENABLED=true` in `/etc/finboy/production.env` and restart
+   `finboy.service` only. Copy `deploy/finboy-evening.timer` to `/etc/systemd/system/` and run
+   `systemctl daemon-reload`, then `systemctl restart finboy-evening.timer`: it gains a 19:00 IST run.
+   `systemctl list-timers finboy-evening.timer` shows the next one.
+
+**Check:**
+- a new household you control: hi, one entry (Add one more, no trial card), a second, and a third
+  (Start My Free Trial);
+- "list", "clear today" and Put them back on that household;
+- after the first evening, `whatsapp_evening_sends` holds at most one row of kind `first` per number.
+
+**Rollback:**
+- `EVENING_FIRST_ENABLED=false` stops the first-evening message at once.
+- `WHATSAPP_TRIAL_CARD_AFTER=1` and `WHATSAPP_TRIAL_FREE_ENTRIES=2` restore the earlier trial timing.
+- To go back to the previous release, downgrade `0030` first: it removes `first` rows and the new
+  cards. Or leave it: the older code only reads kinds and purposes it knows.

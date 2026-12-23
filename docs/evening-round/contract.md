@@ -13,6 +13,10 @@ The human's choices were these:
 It is cut from production release `4b8ce31`, as migration `0026_evening_checkin`.
 `EVENING_CHECKIN_ENABLED` stays false, so nothing is offered or sent, until the human releases it.
 
+**Since 24 December 2026:** a household that joins by itself also gets one message on its first
+evening without asking, and the offer's card waits until after it
+([day-two round](../day-two-round/contract.md)).
+
 ## Why
 - 57% of households saved a record on day 1, but only 18% came back on a later day.
 - Activity peaks at 7–9 pm IST.

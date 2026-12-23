@@ -54,8 +54,9 @@ rules. The rollout needs billing and checkout enabled. Turning off the switch st
 new households under this rule. Stored eligibility and activated trials keep their dates and access.
 
 Eligible households use the Free plan on the web while waiting to start the trial. The chat diary
-saves their first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 2) typed or spoken entries and sends a
-Start My Free Trial button after the first. After the last, it answers anything new with that
+saves their first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 5) typed or spoken entries and sends a
+Start My Free Trial button after the third (`WHATSAPP_TRIAL_CARD_AFTER`; see the
+[day-two round](../day-two-round/contract.md)). After the last, it answers anything new with that
 button until Razorpay verifies setup. `0` restores the button from the first message. See
 [Start a trial from WhatsApp](../whatsapp.md#start-a-trial-from-whatsapp). The offer shows the
 refundable ₹5 verification debit and the first ₹99 subscription debit in IST. A household-bound

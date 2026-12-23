@@ -533,3 +533,22 @@ From main 6c3f984 the human asked to choose, plan and build the major pending Ji
 finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor and finboy_billing;
 new dependency XlsxWriter. `pnpm eval:diary` gates the reader. An exported file is never stored or
 logged; Meta keeps its own copy of a WhatsApp file for up to 30 days.
+
+## Day-two round — 24 December 2026
+
+From feat/finboy-next-ad 9ee01a2 the human asked for the next round of Jira tickets: SCRUM-85, 29, 33
+and 34. They chose the trial card after the third entry with five free entries, one unasked message
+on every new household's first evening, and agreed to "clear today".
+- The first entry's reply only asks for one more. The Amount question names the saved amount.
+- `EVENING_FIRST_ENABLED` stays false until the human releases it. The message goes once ever, inside
+  the 24-hour window, and never after STOP, a No or another unasked message that day.
+- "ok", "thanks" and "hi" get a fixed reply. "Yes" still answers a question Ask just asked.
+- "list" shows entries by date. "clear today" rejects the day's typed, spoken and photographed entries
+  after one tap, and one tap puts them back. Nothing is deleted, and imports stay.
+- Admin Growth shows how many first savers save another entry within a day.
+
+`docs/day-two-round/contract.md` supersedes the evening round's "opt-in", the first-day round's trial
+timing and "ok" reaching Ask, only as documented there. One agent on feat/finboy-day-two, in the
+finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor and finboy_billing;
+migration `0030_first_evening`; no new dependency. Hindi examples say "ऑटो 30", never "बस 30", which
+reads as "just 30". Logs carry kinds, stages and counts only.
