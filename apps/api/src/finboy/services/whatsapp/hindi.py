@@ -350,9 +350,10 @@ def saved(
 Item = tuple[int, bool, str | None, str]  # रकम, दिए या मिले, किसे, श्रेणी
 
 
-def _item(item: Item) -> str:
+def entry_line(item: Item, own: str | None = None) -> str:
+    """One entry of a list; `own` is the household's own category name for it."""
     amount, out, payee, category = item
-    return f"• {money(amount)}{'' if out else ' मिले'} · {label(category)}" + (
+    return f"• {money(amount)}{'' if out else ' मिले'} · {own or label(category)}" + (
         f" · {payee}" if payee else ""
     )
 
@@ -365,10 +366,10 @@ def saved_many(
     if saved:
         total = sum(amount for amount, _, _, _ in saved)
         lines.append(f"✅ {len(saved)} बातें जोड़ दीं · {money(total)}")
-        lines += [_item(item) for item in saved]
+        lines += [entry_line(item) for item in saved]
     if unsure:
         lines.append("⚠️ अभी नहीं जोड़ा — ✏️ एक बदलें से देखिए:")
-        lines += [_item(item) for item in unsure]
+        lines += [entry_line(item) for item in unsure]
     lines += [budget_line(status) for status in budgets]
     speech = f"{len(saved)} बातें जोड़ दीं।" if saved else ""
     if unsure:
@@ -381,8 +382,34 @@ def removed(amount_minor: int, out: bool, counterparty: str | None) -> str:
     return f"↩️ हटा दिया: {money(amount_minor)} {'दिए' if out else 'मिले'}{who}"
 
 
-def removed_many(count: int, total_minor: int) -> str:
-    return f"↩️ {count} बातें हटा दीं ({money(total_minor)})।"
+def flow(out: int, received: int) -> str:
+    parts = [f"{money(out)} खर्च"] if out else []
+    return ", ".join(parts + ([f"{money(received)} मिले"] if received else []))
+
+
+def removed_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ {count} बातें हटा दीं ({amount})।"
+
+
+def put_back_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ {count} बातें वापस जोड़ दीं ({amount})।"
+
+
+def clear_ask(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"🧹 आज की {count} एंट्री ({amount}) हटा दूँ? एक दिन के अंदर वापस जोड़ सकते हैं।"
+
+
+CLEAR_ASK_SPEECH = "आज की सारी एंट्री हटा दूँ?"
+CLEAR_YES, CLEAR_NO = "सब हटाएँ", "रहने दें"
+CLEAR_CHANGED = "इस बीच आज की एंट्री बदल गईं, इसलिए मैंने कुछ नहीं हटाया। फिर से *आज की एंट्री हटाओ* भेजिए।"
+PUT_ALL_BACK = "↩️ वापस जोड़ें"
+LIST_EMPTY = "उस समय की कोई एंट्री नहीं है। कभी भी भेजिए, जैसे *चाय 20*।"
+LIST_MORE = "…और {count} बाकी हैं। सब देखने के लिए *{excel}* भेजिए।"
+LIST_WAITING = "⚠️ अभी गिने नहीं गए"
+LIST_SPEECH = "यह रही आपकी एंट्रियों की लिस्ट।"
 
 
 def category_changed(category: str, counterparty: str | None) -> str:

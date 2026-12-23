@@ -365,9 +365,10 @@ def saved(
 Item = tuple[int, bool, str | None, str]  # amount, paid out, payee, category
 
 
-def _item(item: Item) -> str:
+def entry_line(item: Item, own: str | None = None) -> str:
+    """One entry of a list; `own` is the household's own category name for it."""
     amount, out, payee, category = item
-    return f"• {money(amount)}{'' if out else ' received'} · {label(category)}" + (
+    return f"• {money(amount)}{'' if out else ' received'} · {own or label(category)}" + (
         f" · {payee}" if payee else ""
     )
 
@@ -380,10 +381,10 @@ def saved_many(
     if saved:
         total = sum(amount for amount, _, _, _ in saved)
         lines.append(f"✅ Saved {len(saved)} · {money(total)}")
-        lines += [_item(item) for item in saved]
+        lines += [entry_line(item) for item in saved]
     if unsure:
         lines.append("⚠️ Not added yet — check with ✏️ Fix one:")
-        lines += [_item(item) for item in unsure]
+        lines += [entry_line(item) for item in unsure]
     lines += [budget_line(status) for status in budgets]
     speech = f"Saved {len(saved)}." if saved else ""
     if unsure:
@@ -396,8 +397,41 @@ def removed(amount_minor: int, out: bool, counterparty: str | None) -> str:
     return f"↩️ Removed: {money(amount_minor)} {'paid' if out else 'received'}{who}"
 
 
-def removed_many(count: int, total_minor: int) -> str:
-    return f"↩️ Removed {count} {'entry' if count == 1 else 'entries'} ({money(total_minor)})."
+def flow(out: int, received: int) -> str:
+    """Money out and in together: "₹50 spent, ₹500 received"."""
+    parts = [f"{money(out)} spent"] if out else []
+    return ", ".join(parts + ([f"{money(received)} received"] if received else []))
+
+
+def removed_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ Removed {count} {'entry' if count == 1 else 'entries'} ({amount})."
+
+
+def put_back_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ Put back {count} {'entry' if count == 1 else 'entries'} ({amount})."
+
+
+def clear_ask(count: int, total_minor: int, received_minor: int = 0) -> str:
+    """Before "clear today" takes anything out (docs/day-two-round/contract.md)."""
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    entries = "entry" if count == 1 else f"{count} entries"
+    them = "it" if count == 1 else "them"
+    return f"🧹 Remove today's {entries} ({amount})? You can put {them} back within a day."
+
+
+CLEAR_ASK_SPEECH = "Shall I remove all of today's entries?"
+CLEAR_YES, CLEAR_NO = "Remove all", "Keep them"
+CLEAR_CHANGED = (
+    "Today's entries changed since then, so I removed nothing. Send *clear today* again."
+)
+PUT_ALL_BACK = "↩️ Put them back"
+# "list" (docs/day-two-round/contract.md).
+LIST_EMPTY = "No entries then. Send one any time, like *tea 20*."
+LIST_MORE = "…and {count} more. Send *{excel}* for all of them."
+LIST_WAITING = "⚠️ Not counted yet"
+LIST_SPEECH = "Here are your entries."
 
 
 def category_changed(category: str, counterparty: str | None) -> str:

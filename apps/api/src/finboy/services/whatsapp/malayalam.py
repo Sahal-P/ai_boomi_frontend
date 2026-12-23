@@ -367,9 +367,10 @@ def saved(
 Item = tuple[int, bool, str | None, str]  # തുക, കൊടുത്തതോ, ആർക്ക്, വിഭാഗം
 
 
-def _item(item: Item) -> str:
+def entry_line(item: Item, own: str | None = None) -> str:
+    """One entry of a list; `own` is the household's own category name for it."""
     amount, out, payee, category = item
-    return f"• {money(amount)}{'' if out else ' കിട്ടി'} · {label(category)}" + (
+    return f"• {money(amount)}{'' if out else ' കിട്ടി'} · {own or label(category)}" + (
         f" · {payee}" if payee else ""
     )
 
@@ -382,10 +383,10 @@ def saved_many(
     if saved:
         total = sum(amount for amount, _, _, _ in saved)
         lines.append(f"✅ {len(saved)} എണ്ണം ചേർത്തു · {money(total)}")
-        lines += [_item(item) for item in saved]
+        lines += [entry_line(item) for item in saved]
     if unsure:
         lines.append("⚠️ ഇതുവരെ ചേർത്തിട്ടില്ല — ✏️ ഒന്ന് തിരുത്തൂ വഴി നോക്കൂ:")
-        lines += [_item(item) for item in unsure]
+        lines += [entry_line(item) for item in unsure]
     lines += [budget_line(status) for status in budgets]
     speech = f"{len(saved)} എണ്ണം ചേർത്തു." if saved else ""
     if unsure:
@@ -398,8 +399,38 @@ def removed(amount_minor: int, out: bool, counterparty: str | None) -> str:
     return f"↩️ മാറ്റി: {money(amount_minor)} {'കൊടുത്തു' if out else 'കിട്ടി'}{who}"
 
 
-def removed_many(count: int, total_minor: int) -> str:
-    return f"↩️ {count} എണ്ണം മാറ്റി ({money(total_minor)})."
+def flow(out: int, received: int) -> str:
+    parts = [f"{money(out)} ചെലവ്"] if out else []
+    return ", ".join(parts + ([f"{money(received)} കിട്ടി"] if received else []))
+
+
+def removed_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ {count} എണ്ണം മാറ്റി ({amount})."
+
+
+def put_back_many(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    return f"↩️ {count} എണ്ണം തിരികെ ചേർത്തു ({amount})."
+
+
+def clear_ask(count: int, total_minor: int, received_minor: int = 0) -> str:
+    amount = flow(total_minor, received_minor) if received_minor else money(total_minor)
+    entries = "എൻട്രി" if count == 1 else f"{count} എൻട്രികൾ"
+    return f"🧹 ഇന്നത്തെ {entries} ({amount}) മാറ്റട്ടെ? ഒരു ദിവസത്തിനുള്ളിൽ തിരികെ ചേർക്കാം."
+
+
+CLEAR_ASK_SPEECH = "ഇന്നത്തെ എൻട്രികളെല്ലാം മാറ്റട്ടെ?"
+CLEAR_YES, CLEAR_NO = "എല്ലാം മാറ്റൂ", "വേണ്ട"
+CLEAR_CHANGED = (
+    "ഇതിനിടെ ഇന്നത്തെ എൻട്രികളിൽ മാറ്റം വന്നു, അതുകൊണ്ട് ഞാൻ ഒന്നും നീക്കിയില്ല. "
+    "*ഇന്നത്തെ എൻട്രികൾ മാറ്റൂ* എന്ന് വീണ്ടും അയക്കൂ."
+)
+PUT_ALL_BACK = "↩️ തിരികെ ചേർക്കൂ"
+LIST_EMPTY = "ആ സമയത്ത് എൻട്രികളൊന്നുമില്ല. എപ്പോൾ വേണമെങ്കിലും അയക്കൂ, ഉദാ. *ചായ 20*."
+LIST_MORE = "…ഇനിയും {count} എണ്ണമുണ്ട്. എല്ലാം കാണാൻ *{excel}* എന്ന് അയക്കൂ."
+LIST_WAITING = "⚠️ ഇതുവരെ കൂട്ടിയിട്ടില്ല"
+LIST_SPEECH = "ഇതാ നിങ്ങളുടെ എൻട്രികൾ."
 
 
 def category_changed(category: str, counterparty: str | None) -> str:

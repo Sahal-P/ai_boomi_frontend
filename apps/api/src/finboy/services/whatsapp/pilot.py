@@ -59,11 +59,13 @@ from finboy.services.whatsapp import (
     capture,
     categories,
     cfo,
+    clearing,
     english,
     evening,
     export,
     held_names,
     hindi,
+    listing,
     malayalam,
     missing_amount,
     openers,
@@ -409,12 +411,11 @@ def _handle(conversation: Conversation) -> str | None:
         if waiting is not None:
             missing_amount.hold(binding.id, waiting)
         return premium.show(conversation)
-    wanted = export.command(text, today_ist())
-    if wanted is not None:
-        # A household's own records are always free to take, before the trial gate too.
+    own_records = _own_records(text)
+    if own_records is not None:
         if waiting is not None:
             missing_amount.hold(binding.id, waiting)
-        return export.send(conversation, wanted)
+        return own_records(conversation)
     if waiting is not None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:
@@ -509,6 +510,19 @@ def _handle(conversation: Conversation) -> str | None:
             item = conversation.words.CATEGORY.get(reading.category)
         return conversation.ask_for_amount(item)
     return _save(conversation, readings)
+
+
+def _own_records(text: str) -> Callable[[Conversation], str | None] | None:
+    """ "excel", "list" or "clear today": a household's own records are always free to take, see
+    or clear, before the trial gate too."""
+    today = today_ist()
+    wanted = export.command(text, today)
+    if wanted is not None:
+        return lambda conversation: export.send(conversation, wanted)
+    listed = listing.command(text, today)
+    if listed is not None:
+        return lambda conversation: listing.send(conversation, listed)
+    return clearing.ask if clearing.command(text) else None
 
 
 def _finish_waiting(
@@ -769,10 +783,7 @@ def _record(conversation: Conversation, transaction_id: UUID | None) -> Transact
     )
 
 
-def _payee(merchant: str | None) -> str | None:
-    if not merchant or "[address]" in merchant or merchant.lower().startswith("unknown"):
-        return None
-    return merchant
+_payee = merchants.shown
 
 
 def _day(row: Transaction) -> date:
@@ -2708,6 +2719,9 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("checkin_opt_in", "nocheckin"): cfo.checkin_choice,
     ("coach_opt_in", "coach"): coaching.choice,
     ("coach_opt_in", "nocoach"): coaching.choice,
+    ("clear_day", "clearday"): clearing.choice,
+    ("clear_day", "keepday"): clearing.choice,
+    ("clear_day", "putback"): clearing.put_back,
     ("evening_opt_in", "evening"): evening.choice,
     ("evening_opt_in", "noevening"): evening.choice,
     ("evening_opt_in", "addnow"): evening.answer,  # on the first evening's message

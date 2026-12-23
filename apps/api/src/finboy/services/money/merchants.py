@@ -20,6 +20,13 @@ from finboy.db.models.money import MerchantCategory
 from finboy.services.ingestion.types import Category
 
 
+def shown(name: str | None) -> str | None:
+    """A payee's name as the household sees it; None when the record only holds a placeholder."""
+    if not name or "[address]" in name or name.casefold().startswith("unknown"):
+        return None
+    return name
+
+
 def merchant_key(name: str | None) -> str | None:
     clean = " ".join(unicodedata.normalize("NFC", name or "").casefold().split())
     if not clean or clean.startswith("unknown") or "[" in clean or len(clean) > 80:

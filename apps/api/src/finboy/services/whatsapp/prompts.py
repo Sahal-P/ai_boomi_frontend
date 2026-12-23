@@ -22,6 +22,8 @@ CHOICES = frozenset(
     | {"apply", "notnow"}
     # "Add one more" on a household's first saved card (docs/day-two-round/contract.md).
     | {"more"}
+    # "Remove today's 5 entries?" (docs/day-two-round/contract.md); putting back is "putback".
+    | {"clearday", "keepday"}
     # The evening check-in's offer and its own buttons (docs/evening-round/contract.md).
     | {"evening", "noevening", "addnow", "nothing", "stopevening"}
     # A household's own names (own_1-own_10) and "Not a category" (personal categories).

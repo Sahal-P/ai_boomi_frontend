@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST, today_ist
 from finboy.db.models.ledger import Transaction
+from finboy.services.money import merchants
 from finboy.services.money.engine import TransactionView, period_dates, transaction_views
 from finboy.services.ux.records import RecordFilters, conditions_for
 from finboy.services.ux.state import TaskError, lock_snapshot
@@ -105,12 +106,10 @@ def _lines(session: Session, user_id: UUID, query: ExportQuery) -> list[Line]:
 def _line(view: TransactionView) -> Line:
     group = CATEGORY[view.category]
     own = view.personal_category
-    # An entry without a payee is kept as "Unknown"; an empty cell says the same.
-    unknown = "[address]" in view.merchant or view.merchant.casefold().startswith("unknown")
     counted = view.status != "confirmed" or view.kind != "transfer"
     return Line(
         day=view.occurred_at.astimezone(IST).date(),
-        details="" if unknown else view.merchant,
+        details=merchants.shown(view.merchant) or "",
         category=f"{own.name} ({group})" if own is not None else group,
         in_minor=view.amount_minor if view.direction == "in" else None,
         out_minor=view.amount_minor if view.direction == "out" else None,

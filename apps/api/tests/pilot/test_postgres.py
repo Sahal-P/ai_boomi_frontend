@@ -4,15 +4,23 @@ import pipeline, obligations and engine. Only Meta, speech and the statement mod
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
-from finboy.core.clock import today_ist
+from finboy.core.clock import now_ist, today_ist
 from finboy.core.config import LOCAL_USER_ID, Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.db.models import User
 from finboy.db.models.changes import RecordChangeSet
-from finboy.db.models.ledger import Commitment, EmailSource, ReviewDecision, Transaction
+from finboy.db.models.ledger import (
+    Commitment,
+    EmailSource,
+    ReviewDecision,
+    SourceEvent,
+    Transaction,
+)
+from finboy.db.models.mail import ImportRun
 from finboy.db.models.money import Budget, MerchantCategory
 from finboy.db.models.whatsapp import (
     WhatsAppBinding,
@@ -460,3 +468,131 @@ def test_advisor_changes_apply_on_a_tap_reach_the_next_entry_and_undo(pg, phone:
     (again,) = phone.tap([card], "apply")
     assert again["text"] == hindi.TAP_ANSWERED
     assert phone.receipt_errors()[-1] == "prompt_answered"
+
+
+def imported(pg, user_id: UUID) -> UUID:
+    """A payment dated today that only Gmail told FinBoy about."""
+    with pg() as session:
+        run = ImportRun(id=uuid4(), user_id=user_id, mode="gmail", status="completed")
+        session.add(run)
+        session.flush()
+        source = EmailSource(
+            id=uuid4(),
+            user_id=user_id,
+            import_run_id=run.id,
+            source="gmail",
+            provider_message_id=uuid4().hex,
+            content_sha256="a" * 64,
+            sender_domain="bank.invalid",
+            subject_sha256="b" * 64,
+            received_at=now_ist(),
+            classification="unknown",
+            processing_status="extracted",
+        )
+        row = Transaction(
+            id=uuid4(),
+            user_id=user_id,
+            direction="out",
+            kind="purchase",
+            amount_minor=77700,
+            merchant="Imported shop",
+            category="shopping",
+            occurred_at=now_ist(),
+            confidence=Decimal("0.950"),
+            confidence_factors={},
+            status="confirmed",
+            fingerprint=uuid4().hex,
+        )
+        session.add_all([source, row])
+        session.flush()
+        session.add(
+            SourceEvent(
+                id=uuid4(),
+                user_id=user_id,
+                email_source_id=source.id,
+                transaction_id=row.id,
+                event_type="debit",
+                amount_minor=77700,
+                currency="INR",
+                extraction_method="rule",
+                extractor_id="test",
+                evidence={},
+                field_confidence={},
+            )
+        )
+        session.commit()
+        return row.id
+
+
+def test_clear_today_takes_the_days_entries_out_and_puts_them_back(
+    pg, phone: Phone, monkeypatch
+) -> None:
+    """SCRUM-34, docs/day-two-round/contract.md: nothing is deleted, and an import stays."""
+    today = today_ist()
+    said = {
+        "ऑटो 50": Statement("spent", 5000, "ऑटो", "cash", today, "transport"),
+        "चाय 20": Statement("spent", 2000, "चायवाला", "cash", today, "food_dining"),
+        "टीवी 60000": Statement("spent", 6_000_000, "दुकान", "cash", today, "shopping"),
+    }
+    monkeypatch.setattr(pilot.statement, "read_statements", lambda text, *_args: [said[text]])
+
+    def statuses() -> dict[int, str]:
+        with pg() as session:
+            rows = select(Transaction).where(Transaction.user_id == phone.user_id)
+            return {row.amount_minor: row.status for row in session.scalars(rows)}
+
+    assert phone.say("नमस्ते")
+    assert phone.say("ऑटो 50") and phone.say("टीवी 60000")  # the second waits for a check
+    imported(pg, phone.user_id)
+    before = {5000: "confirmed", 6_000_000: "needs_review", 77700: "confirmed"}
+    assert statuses() == before
+
+    (card,) = phone.say("आज की एंट्री हटाओ")
+    assert card["text"] == hindi.clear_ask(2, 6_005_000)
+    assert [title for _, title in card["buttons"]] == [hindi.CLEAR_YES, hindi.CLEAR_NO]
+    (kept,) = phone.tap([card], "keepday")
+    assert kept["text"] == hindi.CHANGES_DECLINED and statuses() == before
+
+    # An entry added after the card was sent: the tap removes nothing.
+    (card,) = phone.say("आज की एंट्री हटाओ")
+    assert phone.say("चाय 20")
+    (stale,) = phone.tap([card], "clearday")
+    before[2000] = "confirmed"
+    assert stale["text"] == hindi.CLEAR_CHANGED and statuses() == before
+
+    (card,) = phone.say("आज की एंट्री हटाओ")
+    (removed,) = phone.tap([card], "clearday")
+    assert removed["text"] == hindi.removed_many(3, 6_007_000)
+    out = dict.fromkeys(before, "rejected") | {77700: "confirmed"}
+    assert statuses() == out
+    with pg() as session:
+        actions = session.scalars(
+            select(ReviewDecision.action).where(ReviewDecision.user_id == phone.user_id)
+        ).all()
+        assert actions.count("reject") == 3, "each one is recorded"
+
+    # Everything comes back as it was, the one waiting for a check too.
+    (back,) = phone.tap([removed], "putback")
+    assert back["text"] == hindi.put_back_many(3, 6_007_000)
+    assert statuses() == before
+    (again,) = phone.tap([removed], "putback")
+    assert again["text"] == hindi.TAP_ANSWERED and statuses() == before
+
+
+def test_clear_today_leaves_an_entry_changed_since_out(pg, phone: Phone) -> None:
+    """Put back restores only what is still as the tap left it."""
+    assert phone.say("नमस्ते")
+    (saved,) = phone.say("दूधवाले को 500 नकद दिए")
+    (card,) = phone.say("आज की एंट्री हटाओ")
+    (removed,) = phone.tap([card], "clearday")
+    (old,) = phone.tap([saved], "undo")  # the first card's Undo has nothing left to do
+    assert old["text"] == hindi.TAP_REPLACED
+    with pg() as session:
+        row = session.scalars(select(Transaction).where(Transaction.user_id == phone.user_id)).one()
+        assert row.status == "rejected"
+        row.amount_minor = 45000  # changed on the website meanwhile
+        session.commit()
+    (nothing,) = phone.tap([removed], "putback")
+    assert nothing["text"] == hindi.NOTHING_TO_FIX
+    (empty,) = phone.say("आज की एंट्री हटाओ")
+    assert empty["text"] == hindi.TODAY_EMPTY
