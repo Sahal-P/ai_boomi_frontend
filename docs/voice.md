@@ -319,6 +319,16 @@ replies stay off. The human released it after a side-by-side check of the 97 kep
 To roll back, remove the three Sarvam speech lines from `/etc/finboy/production.env`, then restart
 `finboy.service`.
 
+**Malayalam voices, 23 December 2026.** Each shortlisted voice read the same made-up replies, and
+Sarvam's speech-to-text wrote them down again:
+- kavitha and shruti: every word and amount came back right;
+- roopa and gokul: "12,450 rupees" came back as 12,490;
+- a reply took 2.5 to 3 s to make, after the written one has gone out.
+
+The human picks the voice. To turn it on, set `MALAYALAM_TTS_PROVIDER=sarvam`,
+`SARVAM_TTS_MODEL=bulbul:v3` and `SARVAM_TTS_SPEAKER_ML=<voice>` in `/etc/finboy/production.env` and
+restart `finboy.service`. Without the provider line, replies are written only.
+
 **Settings** (backend only):
 - `SPEECH_TRANSCRIBE_PROVIDER=sarvam`, `SARVAM_API_KEY`, `SARVAM_STT_MODEL=saaras:v3`;
 - `MALAYALAM_TTS_PROVIDER=sarvam`, `SARVAM_TTS_MODEL=bulbul:v3`, `SARVAM_TTS_SPEAKER_ML`;

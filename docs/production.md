@@ -1066,3 +1066,33 @@ names remain.
 - Migration `0029` downgrades by removing open group and remove cards and every name. Records and
   payees keep their main category.
 
+## Next-ad round release
+
+`feat/finboy-next-ad` ([contract](next-ad-round/contract.md)) holds own categories (see "Own
+categories release") and adds:
+- the cash-in-hand reply, the named amount question and reply times by part;
+- `GET /api/v1/exports`, Download on Transactions and "excel" on WhatsApp, with the new dependency
+  XlsxWriter;
+- `finboy-logs`, a daily 90-day copy of FinBoy's log events.
+
+**Release** (with the human's approval at the time):
+1. Backend first: stage the release and run `python -m finboy.services.whatsapp.evaluate` with
+   production's own reader (0 wrong). Then a validated backup, `alembic upgrade head` for `0029`, a
+   drift check, switch and health.
+2. Push main to both repositories. Web paths changed, so "FinBoy fast deploy" builds the website.
+3. Logs: `install -m 755 deploy/finboy-logs.sh /usr/local/sbin/finboy-logs`, copy
+   `deploy/finboy-logs.{service,timer}` to `/etc/systemd/system/`, run `systemctl daemon-reload`,
+   `systemctl enable --now finboy-logs.timer`, then `systemctl start finboy-logs.service` once.
+4. Malayalam voice: the three lines in [voice](voice.md#sarvam-ai-malayalam-voice-round-28-october-2026).
+
+**Check**, from a household you control:
+- "excel" brings the file, and it opens;
+- "I have 500 in hand" saves nothing;
+- a Malayalam voice note gets a written and a spoken reply;
+- `/var/log/finboy` holds a file for each of the last 6 days, with mode 600.
+
+**Rollback:**
+- Switch back to the previous release. Migration `0029` can stay: the older code ignores its table
+  and columns.
+- `systemctl disable --now finboy-logs.timer` stops the copies. Removing the three voice lines makes
+  Malayalam replies written only.

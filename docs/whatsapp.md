@@ -532,13 +532,16 @@ Phase 3, the proactive coach, with `COACH_ENABLED` as well
 
 ## Missing amounts (20 November 2026)
 
-When a diary message has everything but the amount, FinBoy still asks "how many rupees?". It now
-asks for just the amount ("Say or type just the amount, like: 500", in the household's language).
+When a diary message has everything but the amount, FinBoy asks for it. Since 23 December 2026 the
+question names the item ("How much for tea? Send just the number, like 20."), in the household's
+language; without a safe name it is "How many rupees?".
 - **The next message.** If it is only an amount ("700", "₹700", "पचास", "എഴുനൂറ് രൂപ"), it
   completes that entry. The entry is then saved like any other, with Undo, Amount and Category,
   without another model call.
 - **Anything else.** Any other message, a button tap or a photo is read as usual and forgets the
-  entry. A voice answer that cannot be heard keeps it waiting.
+  entry. A voice answer that cannot be heard, or asking for the Excel file, keeps it waiting.
+- **Counting.** `diary.amount_recovered` and `diary.amount_abandoned` (`replaced` or `expired`) give
+  any week's recovery rate, with no content.
 - **Where it waits.** The entry (kind, payee, category, mode, day) waits in the API process's memory
   for at most ten minutes. It is never written to the database or a log, and a restart forgets
   it. The API runs one worker (`deploy/finboy.service`).
@@ -772,6 +775,18 @@ See `docs/first-day-round/contract.md`.
 - **Click-to-WhatsApp ads.** A new household's first message from such an ad records where it
   came from: "meta · whatsapp_ad · <ad ID>" in admin. The click ID and the ad's words are never
   kept.
+
+## Cash in hand, Excel files and reply times (23 December 2026)
+
+See `docs/next-ad-round/contract.md`.
+
+- **Cash in hand.** "I have ₹500 in hand", "मेरे पास ₹500 हैं" and "എന്റെ കയ്യിൽ ₹500 ഉണ്ട്" are
+  never saved, and the reply says why. "Got 500" and "gave 500" save as before.
+- **Excel.** "excel", "send november excel", "एक्सेल भेजो" or "എക്സൽ അയക്കൂ" sends the entries as
+  a file in the chat: this month, or the month, year or "all" it names. It is free for everyone.
+  Meta keeps the upload for up to 30 days; FinBoy keeps only the caption.
+- **Reply times.** `whatsapp.processed` logs milliseconds by part (`stages`): wait, download,
+  speech, read, save, answer, reply and spoken. The written reply goes out before `spoken`.
 
 ## Set up Premium from WhatsApp
 

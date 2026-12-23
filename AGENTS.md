@@ -516,3 +516,20 @@ December click-to-WhatsApp ad cohort (97 households, 3 AutoPay trials) showed:
 backend only; no migration, flag or dependency; integration tests on the disposable `finboy_test`.
 Logs carry outcomes, stages and exception types, never message text, transcripts, ad words or
 click IDs.
+
+## Next-ad round — 23 December 2026
+
+From main 6c3f984 the human asked to choose, plan and build the major pending Jira tickets: SCRUM-14,
+16, 22, 23, 32, 41 and 84.
+- Money in hand is never saved as income or spending.
+- The amount question names the item.
+- Transactions downloads as Excel or CSV, and "excel" on WhatsApp sends the file into the chat, free
+  for every household.
+- Reply times are logged by part, and FinBoy's log events are kept for 90 days.
+- Own categories are merged in with their flag off; their migration is `0029_personal_categories`.
+- Malayalam spoken replies go on once the human has picked a Sarvam voice.
+
+`docs/next-ad-round/contract.md` records it. One agent on feat/finboy-next-ad, in the
+finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor and finboy_billing;
+new dependency XlsxWriter. `pnpm eval:diary` gates the reader. An exported file is never stored or
+logged; Meta keeps its own copy of a WhatsApp file for up to 30 days.

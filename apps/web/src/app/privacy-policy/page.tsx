@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="23 November 2026">
+    <LegalPage title="Privacy Policy" updated="23 December 2026">
       <p>
         FinBoy helps you keep track of your own money: what came in, what went out and what is due.
         This page says exactly what we keep, what we never keep, and how to delete everything.
@@ -157,6 +157,11 @@ export default function PrivacyPolicyPage() {
       <h2>Your choices</h2>
       <ul>
         <li>Export your records, chats and memories any time from Privacy &amp; data.</li>
+        <li>
+          Download your entries as an Excel or CSV file from Transactions, or send
+          &ldquo;excel&rdquo; to FinBoy on WhatsApp. FinBoy never keeps the file. To send it on
+          WhatsApp it goes through Meta, which keeps uploads for up to 30 days.
+        </li>
         <li>
           On the Memory page, edit or delete what FinBoy remembers, turn memory off, or clear your
           chat history. On WhatsApp, send &ldquo;memory off&rdquo;, &ldquo;forget everything&rdquo;
