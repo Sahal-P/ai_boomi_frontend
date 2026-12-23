@@ -80,7 +80,17 @@ function growthFor(asked: string | null) {
     unit,
     cohort_unit: unit === "month" ? "month" : "week",
     today,
-    summary: { joined, joined_before: 0, left, households, active_week: 6, activated: 6, minutes_to_record: 4.5 },
+    summary: {
+      joined,
+      joined_before: 0,
+      left,
+      households,
+      active_week: 6,
+      activated: 6,
+      minutes_to_record: 4.5,
+      first_day_over: 5,
+      came_back: 2,
+    },
     points,
     funnel: {
       opened: 363,

@@ -200,7 +200,7 @@ function GrowthBody({ data }: { data: Growth }) {
   const first = summary.minutes_to_record === null ? "" : ` · median ${span(summary.minutes_to_record)} from sign-up`;
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatTile
           label="New households"
           value={count(summary.joined)}
@@ -223,6 +223,15 @@ function GrowthBody({ data }: { data: Growth }) {
             summary.joined
               ? `${count(summary.activated)} of ${count(summary.joined)} new households${first}`
               : "No new households in this period."
+          }
+        />
+        <StatTile
+          label="Saved a second entry"
+          value={percentOf(summary.came_back, summary.first_day_over)}
+          detail={
+            summary.first_day_over
+              ? `${count(summary.came_back)} of ${count(summary.first_day_over)} within a day of the first`
+              : "No first day is over yet."
           }
         />
       </div>

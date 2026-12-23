@@ -212,6 +212,8 @@ const growth = {
     active_week: 9,
     activated: 6,
     minutes_to_record: 4.5,
+    first_day_over: 5,
+    came_back: 2,
   },
   points: [
     {

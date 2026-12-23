@@ -15,7 +15,7 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import Date, cast, func, select, union
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from finboy.core.clock import IST
 from finboy.db.models.core import User
@@ -42,6 +42,9 @@ PERIODS: dict[GrowthPeriod, tuple[GrowthUnit, int, CohortUnit]] = {
 SAVED = ("confirmed", "needs_review")
 # (household, day) pairs one page reads, newest first: 100 households over a whole year fit.
 MAX_PAIRS = 50_000
+# A list in one message is one entry: its records are saved within seconds of each other.
+SAME_MESSAGE = timedelta(seconds=10)
+FIRST_DAY = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,8 @@ class Member:
     joined: date  # the IST day it agreed
     left: date | None  # the IST day it was deleted
     first_record: datetime | None  # its first still-confirmed record
+    # Whether it saved another entry in the 24 hours after that; None until they are over.
+    came_back: bool | None = None
 
 
 def floor(day: date, unit: GrowthUnit) -> date:
@@ -182,6 +187,7 @@ def assemble(
         if member.first_record is not None
     ]
     minutes = [value for value in minutes if value >= 0]
+    followed = [member.came_back for member in joined if member.came_back is not None]
     return Growth(
         period=period,
         unit=unit,
@@ -195,6 +201,8 @@ def assemble(
             active_week=active_in(members, Span(today - timedelta(days=6), today)),
             activated=sum(1 for member in joined if member.first_record is not None),
             minutes_to_record=round(median(minutes), 1) if minutes else None,
+            first_day_over=len(followed),
+            came_back=sum(followed),
         ),
         points=[point(span) for span in shown if first is not None and span.end >= first],
         funnel=funnel,
@@ -219,11 +227,24 @@ def _self_serve():
     return select(User.id).where(User.joined_via.is_not(None), User.consented_at.is_not(None))
 
 
-def members(session: Session) -> list[Member]:
+def members(session: Session, now: datetime) -> list[Member]:
     self_serve = _self_serve()
     firsts = visits.first_records(self_serve)
+    later = aliased(Transaction)
+    again = (
+        select(later.id)
+        .where(
+            later.user_id == User.id,
+            later.status == "confirmed",
+            later.dataset == "household",
+            later.created_at > firsts.c.at + SAME_MESSAGE,
+            later.created_at <= firsts.c.at + FIRST_DAY,
+        )
+        .correlate(User, firsts)
+        .exists()
+    )
     rows = session.execute(
-        select(User.id, User.created_at, User.consented_at, User.deleted_at, firsts.c.at)
+        select(User.id, User.created_at, User.consented_at, User.deleted_at, firsts.c.at, again)
         .outerjoin(firsts, firsts.c.user_id == User.id)
         .where(User.id.in_(self_serve))
     ).all()
@@ -234,8 +255,9 @@ def members(session: Session) -> list[Member]:
             joined=_ist(agreed),
             left=_ist(deleted) if deleted else None,
             first_record=_aware(first) if first else None,
+            came_back=bool(returned) if first and _aware(first) + FIRST_DAY <= now else None,
         )
-        for user_id, created, agreed, deleted, first in rows
+        for user_id, created, agreed, deleted, first, returned in rows
     ]
 
 
@@ -298,7 +320,7 @@ def growth(session: Session, period: GrowthPeriod, now: datetime) -> Growth:
     return assemble(
         period,
         today,
-        members(session),
+        members(session, now),
         activity(session, since),
         saved(session, since),
         funnel_totals(visits.funnel(session, datetime.combine(shown[0].start, time(), IST))),

@@ -289,6 +289,8 @@ const growthSchema = z.object({
     active_week: count,
     activated: count,
     minutes_to_record: minutes,
+    first_day_over: count,
+    came_back: count,
   }),
   points: z.array(growthPointSchema).max(31),
   funnel: z.object({

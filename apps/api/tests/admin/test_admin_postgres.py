@@ -506,6 +506,51 @@ def test_downgrade_refuses_while_admins_or_suspensions_remain(world: World) -> N
         assert session.get(AdminUser, me) is not None
 
 
+def test_growth_counts_second_entries_in_the_first_day(world: World, api: FastAPI) -> None:
+    """docs/day-two-round/contract.md: by message, so a list isn't a second entry."""
+    _, pg = world
+    create_admin(pg, ADMIN)
+    mine = signed_in(api, ADMIN)
+    now = datetime.now(UTC)
+
+    def read() -> tuple[int, int, int]:
+        body = mine.get("/api/v1/admin/growth?period=30d").json()["summary"]
+        return body["activated"], body["first_day_over"], body["came_back"]
+
+    before = read()
+    long_ago, just_now = now - timedelta(days=3), now - timedelta(hours=2)
+    second, day = timedelta(seconds=2), timedelta(hours=24)
+    entries = {
+        "a list in one message": [long_ago, long_ago + second],
+        "another three hours later": [long_ago, long_ago + timedelta(hours=3)],
+        "another the next day": [long_ago, long_ago + day + timedelta(minutes=5)],
+        "its first day is still running": [just_now, just_now + timedelta(minutes=9)],
+    }
+    with pg() as session:
+        for times in entries.values():
+            user_id = household(pg, joined_days_ago=4)
+            for at in times:
+                session.add(
+                    Transaction(
+                        user_id=user_id,
+                        direction="out",
+                        kind="purchase",
+                        amount_minor=2000,
+                        merchant="Synthetic tea stall",
+                        category="food_dining",
+                        occurred_at=at,
+                        confidence=Decimal("0.950"),
+                        confidence_factors={},
+                        status="confirmed",
+                        fingerprint=uuid4().hex,
+                        created_at=at,
+                    )
+                )
+        session.commit()
+    after = read()
+    assert tuple(new - old for new, old in zip(after, before, strict=True)) == (4, 3, 1)
+
+
 def test_growth_counts_self_serve_households_by_ist_day(world: World, api: FastAPI) -> None:
     """Changes against what the shared database already holds: two self-serve households
     (one erased), a pilot and a pending sign-up, with messages and records either side of IST
@@ -588,6 +633,7 @@ def test_growth_counts_self_serve_households_by_ist_day(world: World, api: FastA
     assert new["households"] - old["households"] == 1
     assert new["active_week"] - old["active_week"] == 1
     assert new["activated"] - old["activated"] == 1
+    assert new["came_back"] == old["came_back"]  # one confirmed record, no second entry
 
     zero = {"joined": 0, "left": 0, "active": 0, "records": 0, "recording": 0}
 

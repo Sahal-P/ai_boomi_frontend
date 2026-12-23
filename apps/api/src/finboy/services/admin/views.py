@@ -253,6 +253,10 @@ class GrowthSummary(BaseModel):
     active_week: int  # active in the last 7 days, today included
     activated: int  # of `joined`, the households that have made a first record
     minutes_to_record: float | None  # their median, from sign-up to the first record
+    # Of `activated`, those whose first day is over, and how many of them saved another entry in
+    # it (docs/day-two-round/contract.md). A list in one message is one entry.
+    first_day_over: int
+    came_back: int
 
 
 class GrowthFunnel(BaseModel):

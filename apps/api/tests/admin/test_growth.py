@@ -20,7 +20,13 @@ NO_VISITS = GrowthFunnel(
 )
 
 
-def member(joined: date, *, left: date | None = None, minutes: int | None = None) -> Member:
+def member(
+    joined: date,
+    *,
+    left: date | None = None,
+    minutes: int | None = None,
+    came_back: bool | None = None,
+) -> Member:
     started = datetime.combine(joined, time(3, 0), UTC)
     return Member(
         id=uuid4(),
@@ -28,6 +34,7 @@ def member(joined: date, *, left: date | None = None, minutes: int | None = None
         joined=joined,
         left=left,
         first_record=started + timedelta(minutes=minutes) if minutes is not None else None,
+        came_back=came_back,
     )
 
 
@@ -141,8 +148,24 @@ def test_no_households_shows_nothing_but_the_visits() -> None:
         "active_week": 0,
         "activated": 0,
         "minutes_to_record": None,
+        "first_day_over": 0,
+        "came_back": 0,
     }
     assert growth.funnel.opened == 12
+
+
+def test_second_entries_count_only_households_whose_first_day_is_over() -> None:
+    day = date(2026, 11, 20)
+    group = [
+        member(day, minutes=5, came_back=True),
+        member(day, minutes=5, came_back=False),
+        member(day, minutes=5, came_back=False),
+        member(TODAY, minutes=5),  # its first day is still running
+        member(day),  # no first record
+        member(date(2026, 9, 1), minutes=5, came_back=True),  # joined before the period
+    ]
+    summary = assemble("30d", TODAY, group, {}, [], NO_VISITS).summary
+    assert (summary.activated, summary.first_day_over, summary.came_back) == (4, 3, 1)
 
 
 def test_a_first_record_before_sign_up_is_not_a_time() -> None:
