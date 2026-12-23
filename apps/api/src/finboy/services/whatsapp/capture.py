@@ -21,7 +21,7 @@ from finboy.services.ingestion.normalize import minimize
 from finboy.services.ingestion.pipeline import InboundMessage
 from finboy.services.ingestion.types import Category, Event
 from finboy.services.mail.security import MailError
-from finboy.services.whatsapp import statement
+from finboy.services.whatsapp import stages, statement
 from finboy.services.whatsapp.events import InboundQuestion
 from finboy.services.whatsapp.meta import InvalidMedia, MetaClient, MetaUnavailable
 
@@ -51,9 +51,10 @@ def capture_screenshot(
 ) -> Capture:
     try:
         image = client.download_image(question.media_id or "", question.mime_type or "")
-        reading = screenshot.read_image(
-            image.data, image.content_type, settings, question.provider_at
-        )
+        with stages.time("read"):
+            reading = screenshot.read_image(
+                image.data, image.content_type, settings, question.provider_at
+            )
     except InvalidMedia, screenshot.InvalidImage:
         return Capture("invalid_image")
     except MetaUnavailable, screenshot.CaptureUnavailable:
@@ -146,6 +147,7 @@ def record_entry(
     )
 
 
+@stages.time("save")
 def _import_one(
     engine: Engine,
     settings: Settings,

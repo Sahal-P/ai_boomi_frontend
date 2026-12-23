@@ -5,6 +5,7 @@ from functools import partial
 
 import httpx
 import pytest
+from finboy.services.whatsapp import stages
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.meta import (
     DownloadedMedia,
@@ -58,7 +59,9 @@ def test_authenticated_media_and_upload(config: ChannelConfig) -> None:
 
     client = MetaClient(config, transport=httpx.MockTransport(handler))
     try:
-        result = client.download_audio("1234", "audio/ogg; codecs=opus")
+        with stages.collect() as spent:
+            result = client.download_audio("1234", "audio/ogg; codecs=opus")
+        assert set(spent) == {"download"}
         assert result.data == audio and "synthetic bounded audio" not in repr(result)
         # Held for this message only, for the log of a household that agreed (conversation round).
         assert client.downloads == [result]

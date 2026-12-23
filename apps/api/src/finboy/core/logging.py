@@ -38,6 +38,8 @@ class JsonFormatter(logging.Formatter):
             "code",
             # WhatsApp webhook: the path of a field FinBoy couldn't read, never its value.
             "field",
+            # Milliseconds by part of a WhatsApp reply (whatsapp/stages.py).
+            "stages",
         ):
             if hasattr(record, field):
                 payload[field] = getattr(record, field)

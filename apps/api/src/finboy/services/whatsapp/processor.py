@@ -36,6 +36,7 @@ from finboy.services.whatsapp import (
     prompts,
     receipts,
     signup,
+    stages,
     turns,
 )
 from finboy.services.whatsapp.config import ChannelConfig
@@ -207,6 +208,7 @@ def process_question(
     started = perf_counter()
     client = MetaClient(config)
     turn = ExitStack()
+    spent = turn.enter_context(stages.collect())
     try:
         with factory() as session:
             receipt = receipts.claim(session, receipt_id)
@@ -215,7 +217,8 @@ def process_question(
             binding_id = receipt.binding_id
             session.rollback()  # hold no connection while waiting
             # The household's earlier messages on this number finish first (turns.py).
-            turn.enter_context(turns.turn(binding_id, receipt_id))
+            with stages.time("wait"):
+                turn.enter_context(turns.turn(binding_id, receipt_id))
             binding = session.get(WhatsAppBinding, binding_id)
             if binding is None or (not binding.enabled and question.command != "stop"):
                 receipts.finish(session, receipt_id, error="disabled")
@@ -446,12 +449,13 @@ def process_question(
                 text = question.text
                 if question.kind == "audio":
                     audio = client.download_audio(question.media_id or "", question.mime_type or "")
-                    transcript = speech.transcribe_audio(
-                        audio=audio.data,
-                        content_type=audio.content_type,
-                        settings=settings,
-                        language_hint=preferred,
-                    )
+                    with stages.time("speech"):
+                        transcript = speech.transcribe_audio(
+                            audio=audio.data,
+                            content_type=audio.content_type,
+                            settings=settings,
+                            language_hint=preferred,
+                        )
                     text = transcript.transcript
                     store.note_transcript(
                         session.get_bind(), receipt.id, text, transcript.detected_language
@@ -550,10 +554,15 @@ def process_question(
     finally:
         turn.close()  # the household's next message may start
         client.close()
-        # Reply time per kind of message (text, audio, image, button), without its content.
+        # Reply time per kind of message (text, audio, image, button) and by part, without its
+        # content.
         logger.info(
             "whatsapp.processed",
-            extra={"stage": question.kind, "duration_ms": round((perf_counter() - started) * 1000)},
+            extra={
+                "stage": question.kind,
+                "duration_ms": round((perf_counter() - started) * 1000),
+                "stages": spent,
+            },
         )
         keep_media(factory, settings, receipt_id, client)
 

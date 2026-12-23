@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
+from finboy.services.whatsapp import stages
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.events import BUTTON_ID
 
@@ -180,6 +181,7 @@ class MetaClient:
     def download_document(self, media_id: str, webhook_mime: str) -> DownloadedMedia:
         return self._download(media_id, webhook_mime, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES)
 
+    @stages.time("download")
     def _download(
         self, media_id: str, webhook_mime: str, allowed: set[str], limit: int
     ) -> DownloadedMedia:

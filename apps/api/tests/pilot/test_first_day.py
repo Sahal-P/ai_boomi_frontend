@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 from finboy.services.speech.models import Transcript
-from finboy.services.whatsapp import english, hindi, malayalam, pilot
+from finboy.services.whatsapp import english, hindi, malayalam, pilot, stages
 from finboy.services.whatsapp.events import InboundQuestion
 from finboy.services.whatsapp.statement import Statement
 
@@ -82,3 +82,14 @@ def test_a_transcript_in_another_script_never_gets_a_hindi_reply(household, monk
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("spent")])
     assert household.say("", kind="audio") == "amount_unclear"
     assert household.texts()[-1] == english.AMOUNT_MISSING
+
+
+def test_a_voice_note_times_hearing_reading_and_replying(household, monkeypatch) -> None:
+    monkeypatch.setattr(
+        pilot.speech,
+        "transcribe_audio",
+        lambda **_: Transcript(transcript="കയ്യിൽ 500 ഉണ്ട്", detected_language="ml"),
+    )
+    with stages.collect() as spent:
+        household.say("", kind="audio")
+    assert set(spent) == {"speech", "read", "reply", "spoken"}

@@ -69,6 +69,7 @@ from finboy.services.whatsapp import (
     prompts,
     reminders,
     replies,
+    stages,
     statement,
 )
 from finboy.services.whatsapp import coach as coaching
@@ -169,16 +170,17 @@ class Conversation:
         limit = 1024 if buttons or listing else 4096  # an interactive body holds 1,024
         if self.note and len(text) + len(self.note) + 2 <= limit:
             text, self.note = f"{text}\n\n{self.note}", None
-        sent = self.reply(
-            self.session,
-            self.config,
-            self.client,
-            self.receipt,
-            self.question,
-            text=text,
-            buttons=buttons,
-            **({"listing": listing} if listing is not None else {}),
-        )
+        with stages.time("reply"):
+            sent = self.reply(
+                self.session,
+                self.config,
+                self.client,
+                self.receipt,
+                self.question,
+                text=text,
+                buttons=buttons,
+                **({"listing": listing} if listing is not None else {}),
+            )
         if sent and (buttons or listing):
             self.carded = True
             self._stamp(
@@ -204,21 +206,22 @@ class Conversation:
         if not self.speaks:
             return
         try:
-            audio = speech.synthesize_speech(
-                text=text, language=language or self.language, settings=self.settings
-            )
-            if audio.media_type != "audio/mpeg":
-                raise InvalidMedia
-            media_id = self.client.upload_audio(audio.data)
-            self.reply(
-                self.session,
-                self.config,
-                self.client,
-                self.receipt,
-                self.question,
-                media_id=media_id,
-                spoken=text,
-            )
+            with stages.time("spoken"):
+                audio = speech.synthesize_speech(
+                    text=text, language=language or self.language, settings=self.settings
+                )
+                if audio.media_type != "audio/mpeg":
+                    raise InvalidMedia
+                media_id = self.client.upload_audio(audio.data)
+                self.reply(
+                    self.session,
+                    self.config,
+                    self.client,
+                    self.receipt,
+                    self.question,
+                    media_id=media_id,
+                    spoken=text,
+                )
         except ProviderUnavailable, MetaUnavailable, InvalidAudio:
             logger.info("whatsapp.pilot_audio_unavailable", extra={"outcome": "text_only"})
 
@@ -443,7 +446,8 @@ def _handle(conversation: Conversation) -> str | None:
     if bare is not None:
         return _ask_item(conversation, bare)
     try:
-        readings = statement.read_statements(text, conversation.settings, today_ist())
+        with stages.time("read"):
+            readings = statement.read_statements(text, conversation.settings, today_ist())
     except ProviderUnavailable:
         conversation.session.rollback()
         sent = conversation.send(conversation.words.UNAVAILABLE)
@@ -552,7 +556,10 @@ def _finish_item(
     whole, paise = divmod(waiting.amount_minor, 100)
     said = f"{whole}.{paise:02}" if paise else str(whole)
     try:
-        readings = statement.read_statements(f"{text} {said}", conversation.settings, today_ist())
+        with stages.time("read"):
+            readings = statement.read_statements(
+                f"{text} {said}", conversation.settings, today_ist()
+            )
     except ProviderUnavailable:
         return False, None
     payments = [
@@ -629,13 +636,14 @@ def _heard(conversation: Conversation) -> str:
         audio = conversation.client.download_audio(
             question.media_id or "", question.mime_type or ""
         )
-        heard = speech.transcribe_audio(
-            audio=audio.data,
-            content_type=audio.content_type,
-            settings=conversation.settings,
-            # Only a chosen language is a hint; otherwise speech-to-text detects it.
-            language_hint=conversation.binding.language,
-        )
+        with stages.time("speech"):
+            heard = speech.transcribe_audio(
+                audio=audio.data,
+                content_type=audio.content_type,
+                settings=conversation.settings,
+                # Only a chosen language is a hint; otherwise speech-to-text detects it.
+                language_hint=conversation.binding.language,
+            )
         text = heard.transcript
         store.note_transcript(
             conversation.session.get_bind(),
@@ -1655,14 +1663,15 @@ def _advise(conversation: Conversation, text: str) -> str | None:
 
     session, binding = conversation.session, conversation.binding
     try:
-        answer = advisor.advise(
-            session,
-            user_id=binding.user_id,
-            text=text,
-            display_style=binding.language or "auto",  # type: ignore[arg-type]
-            channel="whatsapp",
-            settings=conversation.settings,
-        )
+        with stages.time("answer"):
+            answer = advisor.advise(
+                session,
+                user_id=binding.user_id,
+                text=text,
+                display_style=binding.language or "auto",  # type: ignore[arg-type]
+                channel="whatsapp",
+                settings=conversation.settings,
+            )
     except ProviderUnavailable, ValueError:
         session.rollback()
         return conversation.done(
