@@ -50,7 +50,9 @@ These come from the 29 November production analysis.
     - a filler word, such as my, so far, बताओ or പറയൂ.
   - These stay where they were:
     - an amount ("total 500" is a diary entry);
-    - a category or payee ("how much on food", "swiggy total"), which goes to the advisor;
+    - a category or payee ("how much on food", "swiggy total"), which goes to the advisor. Since
+      3 December 2026, code answers one spending category's total; payees still go to the advisor
+      (`docs/period-questions/contract.md`);
     - a future or unclear period.
 - **The answer.**
   - **No period:** spent today, this week (Monday to today) and this month, money in this month,

@@ -108,7 +108,7 @@ export function PremiumSheet({
             ))}
           </ul>
 
-          {plan.can_pay ? (
+          {plan.can_pay && !plan.awaiting_trial ? (
             <form
               className="space-y-4"
               onSubmit={(event) => {
@@ -146,9 +146,11 @@ export function PremiumSheet({
               <p className="rounded-2xl bg-ink/[0.04] p-3 text-sm leading-relaxed">
                 {plan.renewal === "autopay"
                   ? "AutoPay renews your Premium by itself."
-                  : until
-                    ? `You're all set — Premium until ${shortDate(until)}.`
-                    : "New subscriptions are temporarily unavailable."}
+                  : plan.awaiting_trial
+                    ? "Start your free trial in WhatsApp."
+                    : until
+                      ? `You're all set — Premium until ${shortDate(until)}.`
+                      : "New subscriptions are temporarily unavailable."}
               </p>
               <Button asChild variant="outline" className="w-full">
                 <Link href="/plan" onClick={() => onOpenChange(false)}>

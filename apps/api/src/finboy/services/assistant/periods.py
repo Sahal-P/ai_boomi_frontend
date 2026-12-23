@@ -1,8 +1,10 @@
 """The period a question names, read by rules (docs/ask-round/contract.md).
 
 Month names in English, Hindi and Malayalam (with or without a year), weeks, years, "last 3 months",
-"April to June", "since April" and single days. A bare month is its most recent past occurrence.
-Future dates are not records, and a question naming two periods is left to the assistant to compare.
+"last 2 weeks", "past 7 days", "April to June", "since April" and single days. "Last week" is the
+calendar week, Monday to Sunday; "past week" is the 7 days up to today. A bare month is its most
+recent past occurrence. Future dates are not records, and a question naming two periods is left to
+the assistant to compare.
 """
 
 import re
@@ -59,6 +61,8 @@ LAST_MONTH = (
     "kazhinja masam",
     "pichle mahine",
 )
+# The 7 days up to today, unlike LAST_WEEK's Monday to Sunday.
+PAST_WEEK = ("past week", "past one week", "last one week", "past 1 week", "last 1 week")
 TODAY = ("today", "आज", "ഇന്ന്", "aaj", "innu")
 YESTERDAY = ("yesterday", "बीते कल", "ഇന്നലെ", "innale")
 _MONTH_NAMES = "|".join(sorted(ENGLISH, key=len, reverse=True))
@@ -207,10 +211,10 @@ def read_period(text: str, today: date) -> PeriodRead:
         else:
             choices.append(_range(date(year, month, 1), _month_end(year, month), today))
     if spans := re.search(
-        r"\b(?:last|past|previous)\s+(\d{1,3})\s+(months?|days?)\b|"
-        r"(?:पिछले|बीते)\s+(\d{1,3})\s+(महीने|महीनों|दिन|दिनों)|"
-        r"കഴിഞ്ഞ\s+(\d{1,3})\s+(മാസം|മാസങ്ങൾ|മാസത്തെ|ദിവസം|ദിവസങ്ങൾ)|"
-        r"\b(?:pichle|kazhinja)\s+(\d{1,3})\s+(mahine|masam|din|divasam)\b",
+        r"\b(?:last|past|previous)\s+(\d{1,3})\s+(months?|weeks?|days?|day)\b|"
+        r"(?:पिछले|बीते)\s+(\d{1,3})\s+(महीने|महीनों|हफ\u093c?्ते|हफ\u093c?्तों|सप्ताह|दिन|दिनों)|"
+        r"കഴിഞ്ഞ\s+(\d{1,3})\s+(മാസം|മാസങ്ങൾ|മാസത്തെ|ആഴ്ച|ആഴ്ചകൾ|ആഴ്ചത്തെ|ദിവസം|ദിവസങ്ങൾ|ദിവസത്തെ)|"
+        r"\b(?:pichle|pichhle|kazhinja)\s+(\d{1,3})\s+(mahine|masam|hafte|aazhcha|din|divasam)\b",
         q,
     ):
         count = int(next(group for group in spans.groups()[0::2] if group))
@@ -218,6 +222,8 @@ def read_period(text: str, today: date) -> PeriodRead:
         if unit.startswith(("month", "महीन", "മാസ", "mahine", "masam")):
             year, month = _shift(today.year, today.month, -(count - 1))
             choices.append(_range(date(year, month, 1), today, today))
+        elif unit.startswith(("week", "हफ", "सप्ताह", "ആഴ്ച", "hafte", "aazhcha")):
+            choices.append(_range(today - timedelta(days=7 * count - 1), today, today))
         else:
             choices.append(_range(today - timedelta(days=count - 1), today, today))
     contains = lambda terms: any(term in q for term in terms)  # noqa: E731
@@ -226,7 +232,9 @@ def read_period(text: str, today: date) -> PeriodRead:
         choices.append(_range(day, day, today))
     elif contains(TODAY):
         choices.append(_range(today, today, today))
-    if contains(LAST_WEEK):
+    if contains(PAST_WEEK):
+        choices.append(_range(today - timedelta(days=6), today, today))
+    elif contains(LAST_WEEK):
         monday = today - timedelta(days=today.weekday() + 7)
         choices.append(_range(monday, monday + timedelta(days=6), today))
     elif contains(THIS_WEEK):

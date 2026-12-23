@@ -3,6 +3,7 @@
 import logging
 import re
 from asyncio import AbstractEventLoop
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import UUID, uuid4
@@ -27,7 +28,16 @@ from finboy.services.assistant import service as assistant
 from finboy.services.conversations import store
 from finboy.services.speech import service as speech
 from finboy.services.speech.media import InvalidAudio
-from finboy.services.whatsapp import capture, documents, pilot, premium, prompts, receipts, signup
+from finboy.services.whatsapp import (
+    capture,
+    documents,
+    pilot,
+    premium,
+    prompts,
+    receipts,
+    signup,
+    turns,
+)
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.events import InboundQuestion
 from finboy.services.whatsapp.language import written_language
@@ -196,12 +206,17 @@ def process_question(
 ) -> None:
     started = perf_counter()
     client = MetaClient(config)
+    turn = ExitStack()
     try:
         with factory() as session:
             receipt = receipts.claim(session, receipt_id)
             if receipt is None:
                 return
-            binding = session.get(WhatsAppBinding, receipt.binding_id)
+            binding_id = receipt.binding_id
+            session.rollback()  # hold no connection while waiting
+            # The household's earlier messages on this number finish first (turns.py).
+            turn.enter_context(turns.turn(binding_id, receipt_id))
+            binding = session.get(WhatsAppBinding, binding_id)
             if binding is None or (not binding.enabled and question.command != "stop"):
                 receipts.finish(session, receipt_id, error="disabled")
                 return
@@ -518,16 +533,22 @@ def process_question(
                 error=None if text_sent else "provider_unavailable",
                 language=answer.speech_language,
             )
-    except Exception:
-        # Background failures must not bubble into an accepted webhook or leak payloads.
-        logger.error("whatsapp.processing_failed", extra={"outcome": "failed"})
+    except Exception as error:
+        # Background failures must not bubble into an accepted webhook or leak payloads. The
+        # exception's type is logged, never its message.
+        logger.error(
+            "whatsapp.processing_failed",
+            extra={"outcome": "failed", "error_type": type(error).__name__},
+        )
         try:
             with factory() as session:
                 session.rollback()
                 receipts.finish(session, receipt_id, error="processing_failed")
+                apologize(session, config, client, receipt_id, question)
         except Exception:
             logger.error("whatsapp.receipt_update_failed", extra={"outcome": "unavailable"})
     finally:
+        turn.close()  # the household's next message may start
         client.close()
         # Reply time per kind of message (text, audio, image, button), without its content.
         logger.info(
@@ -535,6 +556,34 @@ def process_question(
             extra={"stage": question.kind, "duration_ms": round((perf_counter() - started) * 1000)},
         )
         keep_media(factory, settings, receipt_id, client)
+
+
+def apologize(
+    session: Session,
+    config: ChannelConfig,
+    client: MetaClient,
+    receipt_id: UUID,
+    question: InboundQuestion,
+) -> None:
+    """A message that failed before any reply went out isn't left in silence.
+
+    It gets "please send it again" in the household's language. When anything already went out
+    for it, nothing more is sent, so a saved entry is never re-sent by mistake. Never raises.
+    """
+    try:
+        sent = select(WhatsAppDelivery.id).where(WhatsAppDelivery.receipt_id == receipt_id)
+        if session.scalar(sent.limit(1)) is not None:
+            return
+        receipt = session.get(WhatsAppReceipt, receipt_id)
+        binding = session.get(WhatsAppBinding, receipt.binding_id) if receipt is not None else None
+        if receipt is None or binding is None:
+            return
+        chosen = binding.language or binding.last_language
+        words = pilot.WORDS.get(chosen or "en", pilot.WORDS["en"])
+        send_reply(session, config, client, receipt, question, text=words.UNAVAILABLE)
+    except Exception:
+        session.rollback()
+        logger.warning("whatsapp.apology_failed", extra={"outcome": "unavailable"})
 
 
 def keep_media(

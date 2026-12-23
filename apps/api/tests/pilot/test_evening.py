@@ -310,3 +310,57 @@ def test_stop_under_a_check_in_still_works_after_nothing_today(
         select(WhatsAppPrompt).where(WhatsAppPrompt.purpose == "evening")
     ).one()
     assert prompt.state == "answered"
+
+
+# docs/first-day-round/contract.md: a household waiting to start its trial is offered the check-in
+# too, after Start My Free Trial, in the reply's follow-up slot.
+def test_after_start_my_free_trial_the_offer_takes_the_follow_up_slot(
+    household, monkeypatch
+) -> None:
+    on(household)
+    saves(household, monkeypatch)
+    invited: list[bool] = []
+
+    def invite(_conversation) -> bool:
+        invited.append(True)
+        return True  # Start My Free Trial took the offer slot
+
+    monkeypatch.setattr(pilot.premium, "invite", invite)
+    assert household.say("चाय 20") is None
+    (ask,) = [item for item in household.sent if item.get("text") == hindi.EVENING_ASK]
+    assert ask["reminder"] is True and ask["offer"] is False
+    assert invited == [True] and household.binding.evening_offered_at is not None
+
+
+def test_without_an_invitation_the_offer_keeps_its_own_slot(household, monkeypatch) -> None:
+    on(household)
+    saves(household, monkeypatch)
+    monkeypatch.setattr(pilot.premium, "invite", lambda _conversation: False)
+    household.say("चाय 20")
+    (offer,) = offers(household)
+    assert offer["text"] == hindi.EVENING_ASK and offer["reminder"] is False
+
+
+def test_no_offer_once_the_entries_wait_for_the_trial(household, monkeypatch) -> None:
+    on(household)
+    saves(household, monkeypatch)
+    household.self_serve = True
+    monkeypatch.setattr(pilot.premium, "invite", lambda _conversation: False)
+    monkeypatch.setattr(evening.premium, "diary_paused", lambda *_args: True)
+    household.say("चाय 20")
+    assert [item for item in household.sent if item.get("text") == hindi.EVENING_ASK] == []
+    assert household.binding.evening_offered_at is None, "offered once the trial starts"
+
+
+def test_the_check_in_skips_a_household_whose_entries_wait_for_the_trial(
+    household, pilot_factory, sender, monkeypatch
+) -> None:
+    settings, config, client = sender
+    saturday = this_week(5)
+    opted_in(household, config, last=at(saturday - timedelta(days=1), 21))
+    monkeypatch.setattr(evening, "due", lambda _session, _today: [(household.binding, True)])
+    monkeypatch.setattr(evening.premium, "diary_paused", lambda *_args: True)
+    counts = evening.send_evenings(pilot_factory, settings, config, client, at(saturday, 20))
+    assert counts == {**NOTHING, "skipped": 1}
+    client.send_buttons.assert_not_called()
+    client.send_template.assert_not_called()

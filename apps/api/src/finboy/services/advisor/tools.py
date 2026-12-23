@@ -33,7 +33,7 @@ from finboy.services.advisor import changes, embeddings, grounding, history, kno
 from finboy.services.assistant.language import money
 from finboy.services.money import budgets, engine, insights, payees
 from finboy.services.money.engine import PeriodSpec, TransactionView
-from finboy.services.whatsapp import english
+from finboy.services.whatsapp import categories, english
 
 PeriodKind = Literal[
     "today",
@@ -45,6 +45,7 @@ PeriodKind = Literal[
     "month",
     "range",
     "last_n_months",
+    "last_n_days",
 ]
 CATEGORIES: tuple[str, ...] = get_args(Category)
 MAX_PAYMENTS = 20
@@ -67,7 +68,8 @@ class ToolPeriod(BaseModel):
         description=(
             "today, yesterday, this_week (Monday to today), last_week (Monday to Sunday), "
             "this_month, last_month, month (needs year and month), range (needs start_date and "
-            "end_date) or last_n_months (needs months: this month and the months before it)"
+            "end_date), last_n_months (needs months: this month and the months before it) or "
+            "last_n_days (needs days: today and the days before it, 7 for the past week)"
         )
     )
     year: int | None = Field(description="For kind=month, like 2026")
@@ -75,6 +77,10 @@ class ToolPeriod(BaseModel):
     start_date: str | None = Field(description="For kind=range, YYYY-MM-DD")
     end_date: str | None = Field(description="For kind=range, YYYY-MM-DD")
     months: int | None = Field(description="For kind=last_n_months, 2 to 12")
+    days: int | None = Field(
+        default=None,  # strict schemas still ask for it; older callers may leave it out
+        description="For kind=last_n_days, 2 to 366",
+    )
 
 
 class MoneySummaryArgs(BaseModel):
@@ -458,6 +464,11 @@ def to_spec(period: ToolPeriod, today: date) -> PeriodSpec:
         if (end - start).days > 731:
             raise ToolError("A range can be at most two years long")
         return PeriodSpec(kind="range", start_date=start, end_date=end)
+    if kind == "last_n_days":
+        days = period.days
+        if days is None or not 2 <= days <= 366:
+            raise ToolError("kind=last_n_days needs days from 2 to 366")
+        return PeriodSpec(kind="range", start_date=today - timedelta(days=days - 1), end_date=today)
     months = period.months
     if months is None or not 2 <= months <= 12:
         raise ToolError("kind=last_n_months needs months from 2 to 12")
@@ -536,13 +547,19 @@ def _find(box: Toolbox, args: FindPaymentsArgs, ctx: Context) -> tuple[dict[str,
     payee = (args.payee or "").strip() or None
     if payee is not None and len(payee) > 80:
         raise ToolError("payee must be at most 80 characters")
+    category = _category(args.category)
+    # "total Friend today": a category word is what the money was for, never a payee's name, so
+    # it searches the category (a business such as Swiggy stays a payee).
+    as_category = categories.asked(payee) if payee is not None else None
+    if as_category is not None:
+        category, payee = category or as_category, None
     limit = args.limit or 10
     if not 1 <= limit <= MAX_PAYMENTS:
         raise ToolError(f"limit must be from 1 to {MAX_PAYMENTS}")
     offset = args.offset or 0
     if not 0 <= offset <= MAX_OFFSET:
         raise ToolError(f"offset must be from 0 to {MAX_OFFSET}")
-    found = box.find_transactions(spec, _category(args.category), payee)
+    found = box.find_transactions(spec, category, payee)
     rows = [row for row in found if args.direction == "any" or row.direction == args.direction]
     out = sum(row.amount_minor for row in rows if row.direction == "out")
     back = sum(row.amount_minor for row in rows if row.direction == "in")
@@ -550,6 +567,7 @@ def _find(box: Toolbox, args: FindPaymentsArgs, ctx: Context) -> tuple[dict[str,
     return (
         {
             "period": _period_label(start, end),
+            **({"payee_read_as_category": as_category} if as_category else {}),
             "payments_found": len(rows),
             "only_the_latest_200_counted": len(found) >= 200,
             "total_paid": money(out),

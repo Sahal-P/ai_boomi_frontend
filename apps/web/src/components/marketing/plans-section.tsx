@@ -28,7 +28,7 @@ export function PlansSection() {
           id="plans-title"
           eyebrow="Plans"
           title="Type for free on the web. Get the WhatsApp diary with Premium."
-          description={`Every new household gets its first ${TRIAL_DAYS} days of Premium. No card needed to start.`}
+          description={`Try Premium free for ${TRIAL_DAYS} days. WhatsApp signups may require payment setup.`}
         />
         <div className="mt-8 grid max-w-4xl gap-3 sm:mt-12 sm:gap-4 md:grid-cols-2">
           <div className="surface rounded-[2rem] p-6 sm:p-7">
@@ -45,7 +45,7 @@ export function PlansSection() {
               {PREMIUM_PRICE}
               <span className="text-base font-semibold tracking-normal"> a month</span>
             </p>
-            <p className="text-sm font-semibold">First {TRIAL_DAYS} days free. No card needed to start.</p>
+            <p className="text-sm font-semibold">First {TRIAL_DAYS} days free.</p>
             <Features items={PREMIUM_FEATURES} />
           </div>
         </div>

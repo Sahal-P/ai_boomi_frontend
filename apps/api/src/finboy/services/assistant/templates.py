@@ -20,6 +20,10 @@ COPY: dict[str, dict[str, str]] = {
         "totals_span": "Spent in this period: {spent}. Money in: {income}.",
         "totals_top": "Most this month:",
         "totals_top_span": "Most on:",
+        "totals_category": (
+            "Spent on {category}: today {today} · this week {week} · this month {month}."
+        ),
+        "totals_category_span": "Spent on {category} in this period: {spent}.",
         "balance_left": (
             "Left this month: {left} ({income} in, {spent} spent). This is from your records,"
             " not your bank balance."
@@ -103,6 +107,8 @@ COPY: dict[str, dict[str, str]] = {
         "totals_span": "इस अवधि में खर्च: {spent}। आए: {income}।",
         "totals_top": "इस महीने सबसे ज़्यादा:",
         "totals_top_span": "सबसे ज़्यादा:",
+        "totals_category": "{category} पर खर्च: आज {today} · इस हफ्ते {week} · इस महीने {month}।",
+        "totals_category_span": "इस अवधि में {category} पर खर्च: {spent}।",
         "balance_left": (
             "इस महीने बचे: {left} ({income} आए, {spent} खर्च)। यह आपके दर्ज हिसाब से है, बैंक बैलेंस नहीं।"
         ),
@@ -176,6 +182,8 @@ COPY: dict[str, dict[str, str]] = {
         "totals_span": "ഈ കാലയളവിലെ ചെലവ്: {spent}. വന്നത്: {income}.",
         "totals_top": "ഈ മാസം കൂടുതൽ:",
         "totals_top_span": "കൂടുതൽ:",
+        "totals_category": "{category} — ഇന്ന് {today} · ഈ ആഴ്ച {week} · ഈ മാസം {month}.",
+        "totals_category_span": "{category} — ഈ കാലയളവിലെ ചെലവ്: {spent}.",
         "balance_left": (
             "ഈ മാസം ബാക്കി: {left} ({income} വന്നു, {spent} ചെലവായി). ഇത് നിങ്ങൾ ചേർത്ത "
             "കണക്കിൽ നിന്നാണ്, ബാങ്ക് ബാലൻസ് അല്ല."
@@ -262,6 +270,10 @@ COPY: dict[str, dict[str, str]] = {
         "totals_span": "Is period ka kharch: {spent}. Aaye: {income}.",
         "totals_top": "Is mahine sabse zyada:",
         "totals_top_span": "Sabse zyada:",
+        "totals_category": (
+            "{category} par kharch: aaj {today} · is hafte {week} · is mahine {month}."
+        ),
+        "totals_category_span": "Is period mein {category} par kharch: {spent}.",
         "balance_left": (
             "Is mahine bache: {left} ({income} aaye, {spent} kharch). Yeh aapke darj hisaab "
             "se hai, bank balance nahi."
@@ -343,6 +355,8 @@ COPY: dict[str, dict[str, str]] = {
         "totals_span": "Ee periodile chelavu: {spent}. Vannathu: {income}.",
         "totals_top": "Ee maasam kooduthal:",
         "totals_top_span": "Kooduthal:",
+        "totals_category": "{category} — innu {today} · ee aazhcha {week} · ee maasam {month}.",
+        "totals_category_span": "{category} — ee periodile chelavu: {spent}.",
         "balance_left": (
             "Ee maasam baakki: {left} ({income} vannu, {spent} chelavayi). Ithu ningal "
             "chertha kanakkil ninnanu, bank balance alla."

@@ -72,6 +72,14 @@ WELCOME = (
     "ഞാൻ ഉടനെ ചേർത്ത് കാണിച്ചുതരും ✅"
 )
 WELCOME_SPEECH = "നന്ദി! ഇപ്പോൾ ഒന്ന് നോക്കൂ: ചായ ഇരുപത് എന്ന് അയക്കൂ, അല്ലെങ്കിൽ പറഞ്ഞാൽ മതി. ഞാൻ ഉടനെ ചേർക്കും."
+# ഇതുവരെ ഒന്നും ചേർക്കാത്ത ഒരാൾ "ok", "hi" അല്ലെങ്കിൽ "ഇത് എങ്ങനെ" എന്ന് എഴുതുമ്പോൾ.
+HOW_TO = (
+    "നിങ്ങളുടെ പണത്തിന്റെ കണക്ക് ഞാൻ സൂക്ഷിക്കാം 📒\n"
+    "👉 ചെലവ് അയച്ചാൽ മതി, ഉദാ. *ചായ 20*\n"
+    "🎤 അല്ലെങ്കിൽ വോയ്സ് നോട്ടിൽ പറയൂ\n"
+    "ഇന്നത്തെ ആകെ കാണാൻ എപ്പോഴും *ഇന്ന്* എന്ന് അയക്കൂ."
+)
+HOW_TO_SPEECH = "എന്ത് ചെലവാക്കി എന്ന് പറഞ്ഞാൽ മതി, ഉദാഹരണത്തിന് ചായ ഇരുപത്. കണക്ക് ഞാൻ സൂക്ഷിക്കാം."
 FIRST_SAVED = (
     "🎉 ആദ്യത്തെ കണക്ക് ചേർത്തു! ഇനി ഓരോ ചെലവും ഇതുപോലെ അയച്ചാൽ മതി.\n"
     'മാസത്തെ കണക്കിന് "ഈ മാസം" എന്നും, ബജറ്റിന് "ഭക്ഷണം ബജറ്റ് 5000" എന്നും അയക്കൂ.'
@@ -410,6 +418,20 @@ def span_totals(
     return "\n".join(lines), f"{title}: {spoken_money(spent, 'ml')} പോയി."
 
 
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "ഭക്ഷണം ആകെ എത്ര": ഒരു വിഭാഗം ഇന്ന്, ഈ ആഴ്ച, ഈ മാസം."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 ഇന്ന് {money(today)} · ഈ ആഴ്ച {money(week)} · ഈ മാസം {money(month)}",
+    ]
+    return "\n".join(lines), f"ഈ മാസം {label(category)}: {spoken_money(month, 'ml')} പോയി."
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    lines = [f"🏷️ {label(category)} · {title}", f"💸 {money(spent)} · {count} എണ്ണം"]
+    return "\n".join(lines), f"{title}, {label(category)}: {spoken_money(spent, 'ml')} പോയി."
+
+
 def balance(
     *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
 ) -> tuple[str, str]:
@@ -733,6 +755,25 @@ AUTOPAY_DIARY_PAUSED = (
 )
 AUTOPAY_WELCOME = "WhatsApp ഡയറി 30 ദിവസം സൗജന്യം. തുടർന്ന് ഇവിടെ തുടരാൻ Premium മാസം ₹99."
 
+START_TRIAL_BUTTON = "സൗജന്യ ട്രയൽ തുടങ്ങൂ"
+START_TRIAL_MESSAGE = (
+    "*FinBoy Premium 30 ദിവസം സൗജന്യമായി പരീക്ഷിക്കൂ 💛*\n\n"
+    "ചെലവുകൾ രേഖപ്പെടുത്തൂ, പണം എവിടെയാണ് ചെലവാകുന്നതെന്ന് മനസ്സിലാക്കൂ, പണം കൈകാര്യം ചെയ്യൂ "
+    "— എല്ലാം ഇവിടെ WhatsApp-ൽ.\n\n"
+    "30 ദിവസം സൗജന്യം, തുടർന്ന് മാസം ₹99. എപ്പോൾ വേണമെങ്കിലും റദ്ദാക്കാം.\n\n"
+    "പേയ്മെന്റ് പരിശോധിക്കാൻ ₹5 ഈടാക്കിയേക്കാം. ആ തുക തിരികെ നൽകും."
+)
+
+# A WhatsApp signup's free entries before its trial (docs/whatsapp.md): typed or spoken, so this
+# welcome leaves out photos, which wait for the trial.
+WELCOME_BEFORE_TRIAL = (
+    "നന്ദി! 🙏 ഇനി ചെലവുകൾ ഇവിടെ അയച്ചാൽ മതി.\n"
+    "👉 ഇപ്പോൾ ഒന്ന് നോക്കൂ: *ചായ 20* എന്ന് അയക്കൂ\n"
+    "🎤 അല്ലെങ്കിൽ പറഞ്ഞ് ഒരു വോയ്സ് നോട്ട് അയക്കൂ\n"
+    "ഞാൻ ഉടനെ ചേർത്ത് കാണിച്ചുതരും ✅"
+)
+FREE_ENTRIES_USED = "സൗജന്യമായി ചേർക്കാവുന്ന കണക്കുകൾ കഴിഞ്ഞു. സൗജന്യ ട്രയൽ തുടങ്ങിയ ശേഷം ഇത് വീണ്ടും അയക്കൂ."
+FREE_ENTRIES_PHOTO = "📷 സൗജന്യ ട്രയൽ തുടങ്ങിയാൽ ഫോട്ടോ വായിക്കും. ഇപ്പോൾ എഴുതിയോ പറഞ്ഞോ അയക്കൂ, ഉദാ. *ചായ 20*."
 
 # Personal categories (docs/personal-categories/contract.md).
 CATEGORY_OWN_HINT = "ലിസ്റ്റിൽ ഇല്ലേ? ഒരു പേര് എഴുതൂ, ഉദാഹരണം: കുറി"

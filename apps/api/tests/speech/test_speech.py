@@ -44,6 +44,10 @@ def mock_http(monkeypatch: pytest.MonkeyPatch, handler) -> None:
     )
 
 
+# A synthetic transcript written in each language's own script.
+WRITTEN = {"en": "synthetic transcript", "hi": "खाने पर कितना खर्च", "ml": "ഭക്ഷണത്തിന് എത്ര"}
+
+
 @pytest.mark.parametrize("language", ["en", "hi", "ml"])
 def test_stt_detected_languages_and_hint(
     monkeypatch: pytest.MonkeyPatch, configured: Settings, wav: bytes, language: str
@@ -51,7 +55,7 @@ def test_stt_detected_languages_and_hint(
     fake = MagicMock()
     result = fake.return_value.__enter__.return_value.audio.transcriptions.create.return_value
     result.model_dump.return_value = {
-        "text": "synthetic transcript",
+        "text": WRITTEN[language],
         "languages": [{"code": language}],
     }
     monkeypatch.setattr(service, "OpenAI", fake)
@@ -284,10 +288,13 @@ def groq_mode(configured: Settings) -> Settings:
     )
 
 
+OPENAI_TEXT = {"en": "openai transcript", "hi": "ओपनएआई का लिखा", "ml": "ഓപ്പൺഎഐ എഴുതിയത്"}
+
+
 def fake_openai(monkeypatch: pytest.MonkeyPatch, code: str = "ml") -> MagicMock:
     fake = MagicMock()
     result = fake.return_value.__enter__.return_value.audio.transcriptions.create.return_value
-    result.model_dump.return_value = {"text": "openai transcript", "languages": [{"code": code}]}
+    result.model_dump.return_value = {"text": OPENAI_TEXT[code], "languages": [{"code": code}]}
     monkeypatch.setattr(service, "OpenAI", fake)
     return fake
 
@@ -389,7 +396,7 @@ def test_malayalam_hint_and_openai_mode_never_call_groq(
     fake_openai(monkeypatch)
     assert service.transcribe_routed(
         audio=wav, content_type="audio/wav", settings=groq_mode, language_hint="ml"
-    ) == (service.Transcript(transcript="openai transcript", detected_language="ml"), "openai")
+    ) == (service.Transcript(transcript=OPENAI_TEXT["ml"], detected_language="ml"), "openai")
     for hint in ("en", "hi", None):
         assert (
             service.transcribe_routed(
@@ -543,3 +550,96 @@ def test_benchmark_no_hint_reports_served_provider(
     assert report["mode"] == "live_stt_no_hint"
     assert hints and set(hints) == {None}
     assert {row["stt_provider"] for row in report["samples"]} == {"openai"}
+
+
+# Malayalam speech that gpt-transcribe wrote in Tamil script on 13 December 2026, reported as Hindi.
+TAMIL = "சாய் இருபத்திஞ்சு, கடி முப்பது"
+MALAYALAM = "ചായ ഇരുപത്തഞ്ച്, കടി മുപ്പത്"
+
+
+def openai_answers(monkeypatch: pytest.MonkeyPatch, *answers: object) -> MagicMock:
+    """gpt-transcribe returning each answer in turn; an exception is raised instead."""
+    results: list[object] = []
+    for answer in answers:
+        if isinstance(answer, Exception):
+            results.append(answer)
+            continue
+        result = MagicMock()
+        result.model_dump.return_value = answer
+        results.append(result)
+    fake = MagicMock()
+    create = fake.return_value.__enter__.return_value.audio.transcriptions.create
+    create.side_effect = results
+    monkeypatch.setattr(service, "OpenAI", fake)
+    return create
+
+
+def test_a_tamil_script_transcript_is_heard_again_in_malayalam(
+    monkeypatch: pytest.MonkeyPatch, configured: Settings, wav: bytes
+) -> None:
+    create = openai_answers(
+        monkeypatch,
+        {"text": TAMIL, "languages": [{"code": "hi"}]},
+        {"text": MALAYALAM, "languages": [{"code": "ml"}]},
+    )
+    assert service.transcribe_routed(audio=wav, content_type="audio/wav", settings=configured) == (
+        service.Transcript(transcript=MALAYALAM, detected_language="ml"),
+        "openai",
+    )
+    first, second = create.call_args_list
+    assert first.kwargs["extra_body"]["languages"] == ["en", "hi", "ml"]
+    assert second.kwargs["extra_body"]["languages"] == ["ml"]
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        {"text": TAMIL, "languages": [{"code": "ml"}]},  # still Tamil script
+        {"text": "  ", "languages": [{"code": "ml"}]},  # nothing heard the second time
+        ValueError("NEVER-LEAK second pass"),  # the second pass failed
+    ],
+)
+def test_without_a_readable_second_pass_the_first_stays_and_names_no_language(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: Settings,
+    wav: bytes,
+    second: object,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    create = openai_answers(monkeypatch, {"text": TAMIL, "languages": [{"code": "hi"}]}, second)
+    transcript = service.transcribe_audio(audio=wav, content_type="audio/wav", settings=configured)
+    # The report said Hindi, but the transcript isn't in Devanagari: no Hindi reply follows.
+    assert transcript == service.Transcript(transcript=TAMIL, detected_language="unknown")
+    assert create.call_count == 2
+    assert "NEVER-LEAK" not in caplog.text
+
+
+def test_a_chosen_language_is_not_asked_for_twice(
+    monkeypatch: pytest.MonkeyPatch, configured: Settings, wav: bytes
+) -> None:
+    create = openai_answers(monkeypatch, {"text": TAMIL, "languages": [{"code": "ml"}]})
+    transcript = service.transcribe_audio(
+        audio=wav, content_type="audio/wav", settings=configured, language_hint="ml"
+    )
+    assert transcript.detected_language == "unknown" and create.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        ("சாய் 20", "ml"),
+        ("చాయ్", "ml"),
+        ("ಚಹಾ", "ml"),
+        ("চা", "hi"),
+        ("ਚਾਹ", "hi"),
+        ("ચા", "hi"),
+        ("ଚା", "hi"),
+        ("چائے", "hi"),
+        ("chai 20", None),
+        ("चाय 20", None),
+        ("ചായ 20", None),
+        ("Swiggy ₹500 👍", None),
+    ],
+)
+def test_nearest_language_for_a_script_finboy_doesnt_read(text: str, language: str | None) -> None:
+    assert service.nearest_language(text) == language

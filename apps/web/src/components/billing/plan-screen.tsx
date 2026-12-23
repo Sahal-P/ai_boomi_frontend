@@ -33,6 +33,7 @@ function heroLine(plan: Plan): string {
   const until = premiumUntil(plan);
   if (plan.state === "trial" && !plan.paid_through && until) return `Free trial until ${shortDate(until)}`;
   if (plan.state === "grace") return "Your last payment didn't go through — Premium continues for a few days";
+  if (plan.awaiting_trial) return "Start your free trial in WhatsApp";
   if (plan.state === "free") return until ? `Premium ended on ${shortDate(until)}` : "You're on the free plan";
   if (plan.renewal === "autopay" && plan.next_charge_on) return `Renews on ${shortDate(plan.next_charge_on)} with AutoPay`;
   return until ? `Paid through ${shortDate(until)}` : "Premium";
@@ -115,7 +116,7 @@ function Renewal({ plan }: { plan: Plan }) {
 
 /** Account menu → Plan: where the household sees, pays for and manages FinBoy Premium. */
 export function PlanScreen() {
-  const { plan, refresh } = useHouseholdAccess();
+  const { plan, refresh, signIn } = useHouseholdAccess();
   const premium = usePremium();
   const router = useRouter();
   const params = useSearchParams();
@@ -170,7 +171,12 @@ export function PlanScreen() {
             <span className="text-lg font-semibold tracking-normal"> / month</span>
           </p>
           <p className="mt-2 text-sm text-sunflower-ink">{heroLine(plan)}</p>
-          {plan.can_pay && (
+          {plan.awaiting_trial && signIn?.whatsapp_number && (
+            <Button asChild size="lg" className="mt-5">
+              <a href={`https://wa.me/${signIn.whatsapp_number}`}>Open FinBoy on WhatsApp</a>
+            </Button>
+          )}
+          {plan.can_pay && !plan.awaiting_trial && (
             <Button size="lg" className="mt-5" onClick={() => premium.open()}>
               Set up AutoPay
             </Button>

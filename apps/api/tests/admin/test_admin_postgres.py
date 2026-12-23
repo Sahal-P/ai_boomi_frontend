@@ -456,7 +456,7 @@ def test_overview_and_system_show_counts_and_settings_never_secrets(world: World
     body = system.json()
     assert (body["database"], body["schema_status"]) == ("connected", "current")
     assert (
-        body["schema_head"] == "0028_personal_categories"
+        body["schema_head"] == "0029_personal_categories"
         and body["flags"]["billing_enabled"] is True
     )
     assert body["limits"]["admin_session_hours"] == settings.admin_session_hours
@@ -531,7 +531,8 @@ def test_growth_counts_self_serve_households_by_ist_day(world: World, api: FastA
 
     before = {period: read(period) for period in ("30d", "12w", "12m")}
     regular = household(pg, joined_days_ago=10, phone="919812300011")
-    leaving = household(pg, joined_days_ago=5)
+    # Keep the two signups in different weekly cohorts on every run date.
+    leaving = household(pg, joined_days_ago=3)
     pilot = household(pg, kind="pilot", joined_days_ago=10, phone="919812300012")
     household(pg, kind="pending", joined_days_ago=1)
     with pg() as session:

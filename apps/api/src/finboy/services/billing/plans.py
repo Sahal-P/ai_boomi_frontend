@@ -1,8 +1,8 @@
 """Which plan a household is on (docs/subscription-round/contract.md).
 
 Decided from the clock and two small rows, so every gate can ask cheaply. The owner and pilot
-households are always included; everyone else gets 30 days of Premium from sign-up (or from
-launch, if they joined earlier), then keeps Premium for as long as they have paid.
+households are always included. Trials start at signup or launch for existing and web-origin
+households, and after verified payment setup for eligible WhatsApp households.
 """
 
 import calendar
@@ -36,10 +36,15 @@ class Plan:
     renewal: Renewal | None = None
     next_charge_on: date | None = None
     grace_until: datetime | None = None
+    trial_requires_setup: bool = False
 
     @property
     def premium(self) -> bool:
         return self.state != "free"
+
+    @property
+    def awaiting_trial(self) -> bool:
+        return self.state == "free" and self.trial_requires_setup and self.trial_ends_at is None
 
     def starts_next(self, now: datetime) -> datetime:
         """When a payment made now starts: never inside trial or paid time already covered."""
@@ -69,6 +74,18 @@ def trial_end(settings: Settings, joined: datetime, override: datetime | None = 
     return joined + TRIAL
 
 
+def effective_trial_end(
+    settings: Settings,
+    joined: datetime,
+    override: datetime | None,
+    requires_setup: bool,
+    activated_until: datetime | None,
+) -> datetime | None:
+    if requires_setup and activated_until is None:
+        return None
+    return override or activated_until or trial_end(settings, joined)
+
+
 def included(settings: Settings, user_id: UUID, pilot: bool) -> bool:
     if not settings.billing_enabled or pilot:
         return True
@@ -81,9 +98,14 @@ def plan_for(
     if not settings.billing_enabled:
         return INCLUDED
     row = session.execute(
-        select(User.pilot, User.created_at, User.consented_at, User.trial_end_override).where(
-            User.id == user_id
-        )
+        select(
+            User.pilot,
+            User.created_at,
+            User.consented_at,
+            User.trial_end_override,
+            User.trial_requires_setup,
+            User.activated_trial_ends_at,
+        ).where(User.id == user_id)
     ).one_or_none()
     if row is None:
         return Plan("free")
@@ -95,6 +117,8 @@ def plan_for(
         pilot=row.pilot,
         joined=row.consented_at or row.created_at,
         override=row.trial_end_override,
+        requires_setup=row.trial_requires_setup,
+        activated_until=row.activated_trial_ends_at,
         subscription=session.get(Subscription, user_id),
         now=now or datetime.now(UTC),
     )
@@ -109,14 +133,16 @@ def plan_from(
     subscription: Subscription | None,
     now: datetime,
     override: datetime | None = None,
+    requires_setup: bool = False,
+    activated_until: datetime | None = None,
 ) -> Plan:
     """The plan from rows already loaded, so a list of households needs no query per row."""
     if included(settings, user_id, pilot):
         return INCLUDED
-    trial = trial_end(settings, joined, override)
+    trial = effective_trial_end(settings, joined, override, requires_setup, activated_until)
     paid = subscription.paid_through if subscription else None
     grace = subscription.grace_until if subscription else None
-    if now < trial:
+    if trial is not None and now < trial:
         state: State = "trial"
     elif paid is not None and now < paid:
         state = "active"
@@ -131,6 +157,7 @@ def plan_from(
         renewal=subscription.renewal if subscription else None,  # type: ignore[arg-type]
         next_charge_on=subscription.next_charge_on if subscription else None,
         grace_until=grace,
+        trial_requires_setup=requires_setup,
     )
 
 

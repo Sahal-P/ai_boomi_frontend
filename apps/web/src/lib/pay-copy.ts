@@ -35,6 +35,7 @@ export type PayWords = {
   refunds: string;
   result: {
     paid: string;
+    trialStarted: string;
     paidThrough: (date: string) => string;
     autopay: string;
     done: string;
@@ -80,6 +81,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     refunds: "Refunds",
     result: {
       paid: "You're on Premium",
+      trialStarted: "Trial started",
       paidThrough: (date) => `Paid through ${date}.`,
       autopay: "Your subscription renews monthly.",
       done: "Done",
@@ -123,6 +125,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     refunds: "रिफ़ंड",
     result: {
       paid: "आपका Premium चालू है",
+      trialStarted: "मुफ़्त ट्रायल शुरू हो गया",
       paidThrough: (date) => `${date} तक का भुगतान हो गया।`,
       autopay: "सदस्यता हर महीने नवीनीकृत होगी।",
       done: "ठीक है",
@@ -166,6 +169,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     refunds: "റീഫണ്ട്",
     result: {
       paid: "നിങ്ങളുടെ Premium ഓണാണ്",
+      trialStarted: "സൗജന്യ ട്രയൽ തുടങ്ങി",
       paidThrough: (date) => `${date} വരെ പണമടച്ചു.`,
       autopay: "സബ്സ്ക്രിപ്ഷൻ മാസംതോറും പുതുക്കും.",
       done: "ശരി",
@@ -183,3 +187,47 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     },
   },
 };
+
+export const TRIAL_OFFER_WORDS = {
+  en: {
+    title: "Unlock FinBoy Premium for FREE 💛",
+    lead: "Enjoy 30 days of full Premium access.",
+    benefits: ["No subscription fee for 30 days", "Cancel anytime", "₹99/month after your trial"],
+    start: "Start My Free Trial",
+    verification: "Razorpay may debit ₹5 to verify your payment method and will automatically refund it.",
+    first: "Your first subscription payment of ₹99 is on",
+    cancel: "Cancel before then to avoid that debit.",
+    refreshed: "The offer expired. Review the new payment date before continuing.",
+  },
+  hi: {
+    title: "FinBoy Premium मुफ़्त में पाएं 💛",
+    lead: "30 दिनों तक Premium की सभी सुविधाएँ पाएं।",
+    benefits: ["30 दिनों तक कोई सदस्यता शुल्क नहीं", "कभी भी रद्द करें", "ट्रायल के बाद ₹99 प्रति माह"],
+    start: "मेरा मुफ़्त ट्रायल शुरू करें",
+    verification: "भुगतान विधि की पुष्टि के लिए Razorpay ₹5 काट सकता है और उसे अपने-आप वापस कर देगा।",
+    first: "पहला ₹99 सदस्यता भुगतान",
+    cancel: "इस तारीख से पहले रद्द करें ताकि भुगतान न कटे।",
+    refreshed: "ऑफ़र की अवधि खत्म हो गई। जारी रखने से पहले नई भुगतान तारीख देखें।",
+  },
+  ml: {
+    title: "FinBoy Premium സൗജന്യമായി നേടൂ 💛",
+    lead: "30 ദിവസം എല്ലാ Premium സൗകര്യങ്ങളും ഉപയോഗിക്കൂ.",
+    benefits: ["30 ദിവസം സബ്സ്ക്രിപ്ഷൻ ഫീസ് ഇല്ല", "എപ്പോൾ വേണമെങ്കിലും റദ്ദാക്കാം", "ട്രയലിന് ശേഷം മാസം ₹99"],
+    start: "സൗജന്യ ട്രയൽ തുടങ്ങൂ",
+    verification: "പേയ്മെന്റ് രീതി പരിശോധിക്കാൻ Razorpay ₹5 ഈടാക്കിയേക്കാം. അത് സ്വയമേവ തിരികെ നൽകും.",
+    first: "ആദ്യ ₹99 സബ്സ്ക്രിപ്ഷൻ പേയ്മെന്റ്",
+    cancel: "ആ തുക ഈടാക്കാതിരിക്കാൻ അതിനു മുമ്പ് റദ്ദാക്കൂ.",
+    refreshed: "ഓഫറിന്റെ കാലാവധി കഴിഞ്ഞു. തുടരുന്നതിന് മുമ്പ് പുതിയ പേയ്മെന്റ് തീയതി നോക്കൂ.",
+  },
+} satisfies Record<PayLanguage, {
+  title: string; lead: string; benefits: string[]; start: string;
+  verification: string; first: string; cancel: string; refreshed: string;
+}>;
+
+export function trialChargeDate(value: string, language: PayLanguage): string {
+  return new Intl.DateTimeFormat(LOCALES[language], {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(value));
+}

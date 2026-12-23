@@ -4,8 +4,9 @@ Synthetic messages in English, Hindi, Malayalam, Hinglish and Manglish (fixtures
 go through `statement.read_statements` and `statement.as_entry`, the code the app uses, with the
 configured entry-parser model, read as if today were 22 November 2026. A wrong date or amount
 fails the run outright, and at least 95% of cases must be read exactly. `--check` needs no
-network: it checks the code's own date reading and that no date is ever read as an amount. Output
-names cases by ID only.
+network: it checks the code's own date reading, that no date or length of time ("last 7 days") is
+ever read as an amount, and that a question naming only a length of time is read as one by code.
+Output names cases by ID only.
 """
 
 import argparse
@@ -19,7 +20,7 @@ from typing import Any, Literal
 
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
-from finboy.services.ingestion import dates
+from finboy.services.ingestion import dates, durations
 from finboy.services.ingestion.hindi_numbers import parse_amount
 from finboy.services.whatsapp import statement
 
@@ -40,8 +41,15 @@ def _direction(case: Case) -> dates.Direction:
 
 def check(case: Case) -> str | None:
     """Offline: the code reads the case's date (or the reason to ask), and no amount comes from
-    a date. The model's phrases are not involved."""
+    a date or a length of time. The model's phrases are not involved."""
     said = dates.read_date(case["text"], TODAY, _direction(case))
+    plain = durations.strip(dates.strip(case["text"], said.spans))
+    if (
+        case["kind"] == "question"
+        and durations.spans(case["text"])
+        and not statement.asks_about_a_length(case["text"], TODAY)
+    ):
+        return "length"
     if "date" in case:
         expected = date.fromisoformat(case["date"])
         if said.day != expected and not (said.day is None and expected == TODAY):
@@ -50,12 +58,12 @@ def check(case: Case) -> str | None:
         return "ask"
     if "items" in case:
         # A list: whatever the code splits must be the case's own amounts (SCRUM-13).
-        listed = statement.list_items(dates.strip(case["text"], said.spans))
+        listed = statement.list_items(plain)
         wanted = sorted(item["amount"] for item in case["items"])
         if listed is not None and sorted(amount for _, amount in listed) != wanted:
             return "items"
         return None
-    amount = parse_amount(dates.strip(case["text"], said.spans), entry=True)
+    amount = parse_amount(plain, entry=True)
     if amount is not None and amount != case.get("amount"):
         return "amount"
     return None

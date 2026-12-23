@@ -234,6 +234,8 @@ def erase_household(
     remove_sign_in(session, user_id)
     user.display_name = None
     user.trial_end_override = None
+    user.activated_trial_ends_at = None
+    user.trial_requires_setup = False
     user.deleted_at = datetime.now(UTC)
     user.session_epoch += 1
     user.data_version += 1

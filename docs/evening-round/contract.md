@@ -97,3 +97,12 @@ It is cut from production release `4b8ce31`, as migration `0026_evening_checkin`
 - **SCRUM-63, measurement:** day 1, 3 and 7 return for households that opted in and those that
   didn't. The offer, opt-in and send rows hold what it needs. The report comes once two weeks of
   data exist.
+
+## Households waiting for their trial (13 December 2026)
+
+`docs/first-day-round/contract.md`:
+- **The offer.** A WhatsApp sign-up waiting to start its trial is offered the check-in after
+  Start My Free Trial, in the reply's follow-up slot, while it still has free entries.
+- **The send.** The 8 pm job skips a household whose entries wait for the trial, until the trial
+  starts.
+

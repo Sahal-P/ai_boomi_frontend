@@ -38,7 +38,15 @@ from finboy.db.models.whatsapp import (
 from finboy.services.assistant.language import money
 from finboy.services.conversations import store
 from finboy.services.money.engine import PeriodSpec, money_summary
-from finboy.services.whatsapp import checkin, english, hindi, malayalam, prompts, reminders
+from finboy.services.whatsapp import (
+    checkin,
+    english,
+    hindi,
+    malayalam,
+    premium,
+    prompts,
+    reminders,
+)
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.meta import MetaClient, MetaUnavailable, SendUnknown
 
@@ -68,9 +76,14 @@ OFF = re.compile(
 )
 
 
-def offer(conversation: Conversation) -> None:
+def offer(conversation: Conversation, *, after_invitation: bool = False) -> None:
     """Once ever, after the reply to a message that saved an entry: the check-in, with Yes and
-    No, as its own card after the saved entry's. A send that fails is offered again next time."""
+    No, as its own card after the saved entry's. A send that fails is offered again next time.
+
+    A household waiting to start its trial gets it too, after Start My Free Trial (which took
+    the reply's offer slot, so this takes the follow-up one), while it still has free entries.
+    One whose entries now wait for the trial isn't offered a check-in it couldn't answer.
+    """
     binding, settings = conversation.binding, conversation.settings
     if (
         not settings.evening_checkin_enabled
@@ -81,6 +94,9 @@ def offer(conversation: Conversation) -> None:
         return
     session, words = conversation.session, conversation.words
     session.rollback()
+    if conversation.self_serve and premium.diary_paused(session, settings, binding.user_id):
+        session.rollback()
+        return
     prompt = prompts.open_prompt(session, binding, "evening_opt_in")
     buttons = [
         (prompts.button(prompt, "evening"), words.EVENING_YES),
@@ -95,7 +111,9 @@ def offer(conversation: Conversation) -> None:
         conversation.question,
         text=words.EVENING_ASK,
         buttons=buttons,
-        offer=True,
+        # Start My Free Trial took the offer slot: the follow-up slot carries this instead.
+        reminder=after_invitation,
+        offer=not after_invitation,
     )
     if sent:
         binding.evening_offered_at = datetime.now(UTC)
@@ -288,6 +306,11 @@ def send_evenings(
     today = local.date()
     with factory() as session:
         for binding, self_serve in due(session, today):
+            if self_serve and premium.diary_paused(session, settings, binding.user_id):
+                # Its entries wait for the trial, so no check-in it couldn't answer.
+                counts["skipped"] += 1
+                session.rollback()
+                continue
             inside = _inside(binding, now)
             to = checkin.number(settings, config, binding, self_serve)
             found = week(session, binding.user_id, today) if today.weekday() == 6 else None

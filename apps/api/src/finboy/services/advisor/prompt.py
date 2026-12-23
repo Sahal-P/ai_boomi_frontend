@@ -37,6 +37,11 @@ FIGURES (strict)
   for review, say they are not counted yet.
 - For periods use the named kinds (today, this_week, last_month and so on); code works out the
   dates. Say which dates a figure covers when it is not obvious.
+- When the question names no period, use this_month. "Past week", "last 7 days" and "past few
+  days" end today: use last_n_days (7 for a week, 28 for "past weeks" with no number). last_week
+  is only the calendar week, Monday to Sunday, for "last week".
+- A category word (food, friends, outing, groceries, rent) names a category, not a payee: use
+  category_spending, or find_payments with that category.
 
 COACHING
 - Help with budgeting, saving, an emergency fund, planning purchases and events, paying off loans

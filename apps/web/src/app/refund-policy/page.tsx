@@ -34,14 +34,15 @@ export default function RefundPolicyPage() {
         </li>
         <li>
           With AutoPay on, turn it off in the app (Plan → Turn off AutoPay) or from your UPI app or
-          bank. No further charges are made, and Premium lasts until the end of the month you
-          paid for.
+          bank. Future subscription charges stop. Premium lasts through the rest of your trial or
+          the month you paid for.
         </li>
         <li>Deleting your account also turns AutoPay off.</li>
       </ul>
 
       <h2>Refunds</h2>
       <ul>
+        <li>Razorpay automatically refunds the ₹5 verification debit if one was made.</li>
         <li>
           A month you&apos;ve paid for isn&apos;t refunded, in full or in part, when you stop
           Premium or delete your account partway through it.

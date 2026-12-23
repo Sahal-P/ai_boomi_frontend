@@ -472,7 +472,47 @@ From main 918d856 the human asked for category choice that is dynamic and custom
 
 Reports, budgets, totals, Ask and triage stay by main category. `docs/personal-categories/contract.md`
 records it. One agent on feat/finboy-own-categories, loopback 8061/3061, disposable finboy_signup,
-migration `0028_personal_categories`. `PERSONAL_CATEGORIES_ENABLED` stays false until the human
+migration `0029_personal_categories`. `PERSONAL_CATEGORIES_ENABLED` stays false until the human
 releases it after a native read of the Hindi and Malayalam lines. Names are household data: never
 logged or shown to admins.
 
+## Period questions round — 3 December 2026
+
+From main 91e1126 the human asked to fix, properly, what one household's WhatsApp day showed:
+"Outing last 7 day" was saved as ₹7, "Friends 22" was saved with the payee "Friends", and Ask
+totalled that payee (₹22) instead of the category (₹59).
+- Lengths of time ("last 7 days", "पिछले 7 दिन", "കഴിഞ്ഞ 7 ദിവസം") are never amounts. A message whose
+  only number is one is a question.
+- A category word is never a payee; a business such as Swiggy is.
+- One spending category's total is answered by code on WhatsApp and in the advisor.
+- Ask's model gets a `last_n_days` period and reads a category word as a category.
+- A due that names two dates always asks which one, whatever date the model copied.
+
+`docs/period-questions/contract.md` supersedes "a category goes to the advisor"
+(`docs/totals-round/contract.md`) only for one spending category's total. One agent on
+feat/finboy-period-questions; no migration, flag or dependency. `pnpm eval:diary` gates the reader.
+Nothing new is stored.
+
+## First-day round — 13 December 2026
+
+From release f178f4d the human asked to fix, properly and without breaking anything, what the 11–13
+December click-to-WhatsApp ad cohort (97 households, 3 AutoPay trials) showed:
+- A household's WhatsApp messages are answered one at a time, in arrival order. A second entry sent
+  while the first was being read had failed and gone unanswered. A message that fails before any
+  reply now gets "please send it again".
+- A voice transcript in a script FinBoy can't read is heard once more in Malayalam or Hindi.
+  `gpt-transcribe`'s reported language counts only in its script, so a Malayalam speaker never
+  gets a Hindi reply.
+- Households waiting to start their trial are offered the evening check-in after Start My Free
+  Trial. They get no check-in while their entries wait for the trial.
+- With no entries yet, "ok", "hi", "FinBoy" or "how does this work" get a how-to with no model call.
+  "Malayalathil para" and the like choose a language.
+- A free entry is a message, however many items it lists.
+- A click-to-WhatsApp ad's ID is recorded as where a new household came from. The click ID and the
+  ad's words are never kept.
+
+`docs/first-day-round/contract.md` supersedes the free-entries "every record counts" rule and the
+"offer after the trial" slot rule only as documented there. One agent on feat/finboy-first-day;
+backend only; no migration, flag or dependency; integration tests on the disposable `finboy_test`.
+Logs carry outcomes, stages and exception types, never message text, transcripts, ad words or
+click IDs.

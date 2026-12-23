@@ -21,7 +21,7 @@ from finboy.db.models.billing import (
     Subscription,
 )
 from finboy.db.models.core import User
-from finboy.services.billing import plans, razorpay
+from finboy.services.billing import plans, razorpay, trial
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,12 @@ def open_enrollment(session: Session, user_id: UUID) -> RazorpayEnrollment | Non
 
 
 def start(
-    session: Session, settings: Settings, user_id: UUID, *, via: Literal["web", "link"]
+    session: Session,
+    settings: Settings,
+    user_id: UUID,
+    *,
+    via: Literal["web", "link"],
+    trial_offer: str | None = None,
 ) -> RazorpayEnrollment:
     if not settings.billing_enabled or not settings.billing_checkout_enabled:
         raise AccessError("billing_unavailable")
@@ -66,7 +71,16 @@ def start(
         plan = plans.plan_for(session, settings, user_id, now)
         if plan.state == "included":
             raise AccessError("already_paid")
+        if plan.awaiting_trial and not trial_offer:
+            raise AccessError("trial_setup_required")
+        if trial_offer is not None and not plan.awaiting_trial:
+            raise AccessError("trial_offer_expired")
+        trial_expiry = trial.read(settings, user_id, trial_offer, now) if trial_offer else None
         if current and current.status == "created" and now < current.expires_at:
+            if current.starts_trial and trial_expiry != current.expires_at:
+                raise AccessError("trial_offer_expired")
+            if current.starts_trial != plan.awaiting_trial:
+                raise AccessError("trial_offer_expired")
             return current
         with razorpay.Client(settings) as client:
             if current:
@@ -90,11 +104,19 @@ def start(
             expiry = int((now + CHECKOUT_LIFETIME).timestamp())
             if scheduled is not None:
                 expiry = min(expiry, scheduled)
+            if trial_expiry is not None:
+                expiry = int(trial_expiry.timestamp())
+                scheduled = int((trial_expiry + plans.TRIAL).timestamp())
             if expiry <= now.timestamp():
                 raise razorpay.Unavailable
             client.require_plan(plan_id, plans.PRICE_MINOR)
             created = client.create(plan_id, scheduled, expiry)
             if created.plan_id != plan_id or created.quantity != 1 or created.status != "created":
+                raise razorpay.Unavailable
+            if trial_expiry is not None and (
+                created.start_at != scheduled or created.expire_by != expiry
+            ):
+                client.cancel(created.id)
                 raise razorpay.Unavailable
             enrollment = RazorpayEnrollment(
                 user_id=user_id,
@@ -105,6 +127,7 @@ def start(
                 first_charge_at=razorpay.at(scheduled),
                 expires_at=datetime.fromtimestamp(expiry, UTC),
                 next_check_at=now + RETRY,
+                starts_trial=trial_expiry is not None,
             )
             session.add(enrollment)
             session.commit()
@@ -144,6 +167,16 @@ def apply_snapshot(
     if snapshot.status == "created":
         enrollment.next_check_at = now + RETRY
         return
+    if enrollment.starts_trial and snapshot.status in {"authenticated", "active"}:
+        user = session.get(User, enrollment.user_id)
+        assert user is not None
+        if user.trial_requires_setup and user.activated_trial_ends_at is None:
+            if (
+                enrollment.first_charge_at is None
+                or razorpay.at(snapshot.start_at) != enrollment.first_charge_at
+            ):
+                raise razorpay.Unavailable
+            user.activated_trial_ends_at = enrollment.first_charge_at
     if plan is None:
         plan = Subscription(user_id=enrollment.user_id)
         session.add(plan)
@@ -241,12 +274,17 @@ def reconcile(
             if snapshot.status in {"pending", "halted"}:
                 user = session.get(User, enrollment.user_id)
                 assert user is not None
-                cutoff = plans.trial_end(
-                    settings, user.consented_at or user.created_at, user.trial_end_override
+                cutoff = plans.effective_trial_end(
+                    settings,
+                    user.consented_at or user.created_at,
+                    user.trial_end_override,
+                    user.trial_requires_setup,
+                    user.activated_trial_ends_at,
                 )
                 due = plan.paid_through or (
                     enrollment.first_charge_at
                     if enrollment.first_charge_at is not None
+                    and cutoff is not None
                     and enrollment.first_charge_at <= cutoff + timedelta(seconds=1)
                     else None
                 )

@@ -98,8 +98,17 @@ def _self_serve(
         return session.scalar(
             select(WhatsAppBinding.user_id).where(WhatsAppBinding.sender_hash == sender_hash)
         )
-    # The page visit its prefilled greeting came from (docs/ad-journey-round/contract.md).
-    visits.claim(session, question.ref, user.id)
+    # The page visit its prefilled greeting came from (docs/ad-journey-round/contract.md), else
+    # the click-to-WhatsApp ad that opened the chat (docs/first-day-round/contract.md).
+    if not visits.claim(session, question.ref, user.id) and question.ad is not None:
+        visits.from_ad(
+            session,
+            user.id,
+            ad_id=question.ad.ad_id,
+            kind=question.ad.kind,
+            network=question.ad.network,
+            at=question.provider_at,
+        )
     return user.id
 
 

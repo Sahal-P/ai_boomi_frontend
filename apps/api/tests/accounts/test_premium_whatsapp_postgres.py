@@ -21,13 +21,26 @@ from finboy.db.models.ledger import Transaction
 from finboy.db.models.whatsapp import WhatsAppReceipt
 from finboy.main import create_app
 from finboy.services.billing import checkout, cli, links, plans, razorpay
-from finboy.services.whatsapp import english, hindi, malayalam
+from finboy.services.speech.models import Transcript
+from finboy.services.whatsapp import english, hindi, malayalam, pilot
 from finboy.services.whatsapp.events import InboundQuestion
+from finboy.services.whatsapp.meta import DownloadedMedia
 from sqlalchemy import delete, func, select
 
-from .support import FIRST, SECOND, Phone, sign_in_with_whatsapp
+from .support import FIRST, SECOND, Meta, Phone, sign_in_with_whatsapp
 
 pytestmark = pytest.mark.integration
+
+
+def trial_signup(settings, **changes):
+    """Direct WhatsApp signups start their trial through Razorpay (docs/whatsapp.md)."""
+    return billing(settings).model_copy(
+        update={
+            "billing_checkout_enabled": True,
+            "whatsapp_trial_setup_required": True,
+            **changes,
+        }
+    )
 
 
 def billing(settings):
@@ -99,7 +112,8 @@ def test_the_free_plan_explains_premium_instead_of_a_dead_end(cleanup) -> None:
         assert errors == "premium_required"
     (photo,) = media(phone, "image")
     assert photo["text"].startswith(english.PREMIUM_PHOTO.split("{link}")[0])
-    (question,) = phone.say("How much did I spend on food?")
+    # A category's total is a free check-up now; advice is what needs Premium.
+    (question,) = phone.say("Can I afford a new phone?")
     assert question["text"].startswith(english.PREMIUM_ASK.split("{link}")[0])
     # Typed entries and check-ups stay free.
     saved = phone.say("milk 200")
@@ -316,3 +330,183 @@ def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, mon
         result = matching.post(url + "/checkout", json=consent)
         assert result.json()["prefill_contact"] == "+" + FIRST
         assert "no-store" in result.headers["Cache-Control"]
+
+
+@pytest.mark.parametrize(
+    ("command", "words", "language"),
+    [("english", english, "en"), ("hindi", hindi, "hi"), ("ml", malayalam, "ml")],
+)
+def test_direct_whatsapp_signup_without_free_entries_waits_for_trial_setup(
+    cleanup, command, words, language
+):
+    settings, pg, config = cleanup
+    settings = trial_signup(settings, whatsapp_trial_free_entries=0)
+    phone = Phone(pg, settings, config, FIRST)
+    (welcome,) = phone.say("Hi FinBoy")
+    assert welcome["url_button"][0] == english.START_TRIAL_BUTTON
+    assert phone.say(command)
+    for replies in (phone.say("today"), *(media(phone, k) for k in ("audio", "image", "document"))):
+        (offer,) = replies
+        label, url = offer["url_button"]
+        assert label == words.START_TRIAL_BUTTON and len(label) <= 20
+        with pg() as session:
+            holder = links.read(session, settings, url.split("#", 1)[1])
+            assert holder.user_id == phone.household()
+            assert holder.language == language
+    with TestClient(create_app(settings)) as browser:
+        sign_in_with_whatsapp(browser, phone)
+        assert browser.post("/api/v1/auth/whatsapp/complete").status_code == 200
+        plan = browser.get("/api/v1/auth/session").json()["plan"]
+        assert plan["state"] == "free" and plan["awaiting_trial"]
+        assert browser.get("/api/v1/money/summary").status_code == 200
+    assert phone.say("stop")
+    assert phone.say("start")
+    with pg() as session:
+        now = datetime.now(UTC)
+        end = now.replace(microsecond=0) + timedelta(days=30)
+        enrollment = RazorpayEnrollment(
+            user_id=phone.household(),
+            subscription_id="sub_" + uuid4().hex,
+            plan_id="plan_Fake",
+            status="created",
+            started_via="link",
+            expires_at=now + timedelta(hours=2),
+            first_charge_at=end,
+            starts_trial=True,
+        )
+        session.add(enrollment)
+        checkout.apply_snapshot(
+            session,
+            enrollment,
+            razorpay.SubscriptionState(
+                id=enrollment.subscription_id,
+                plan_id=enrollment.plan_id,
+                status="authenticated",
+                quantity=1,
+                start_at=int(end.timestamp()),
+            ),
+            now,
+        )
+        session.commit()
+    assert phone.say("english")
+    assert phone.say("milk 50")[0]["text"].startswith("✅ Saved")
+
+
+def test_web_whatsapp_signup_keeps_the_existing_trial(cleanup):
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={"billing_checkout_enabled": True, "whatsapp_trial_setup_required": True}
+    )
+    phone = Phone(pg, settings, config, SECOND)
+    with TestClient(create_app(settings)) as browser:
+        sign_in_with_whatsapp(browser, phone)
+        assert browser.post("/api/v1/auth/whatsapp/complete").status_code == 200
+    assert phone.say("milk 200")[0]["text"].startswith("✅ Saved")
+    with pg() as session:
+        user = session.get(User, phone.household())
+        assert not user.trial_requires_setup
+        assert plans.plan_for(session, settings, user.id).state == "trial"
+
+
+def test_fresh_handset_rollout_only_changes_the_selected_signup(cleanup):
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={
+            "billing_checkout_enabled": True,
+            "whatsapp_trial_setup_required": True,
+            "whatsapp_trial_setup_tester_hash": config.digest("sender", FIRST),
+        }
+    )
+    tester = Phone(pg, settings, config, FIRST)
+    other = Phone(pg, settings, config, SECOND)
+    assert tester.say("Hi FinBoy")[0]["text"] == english.WELCOME_BEFORE_TRIAL
+    (welcome,) = other.say("Hi FinBoy")
+    assert welcome["text"] == english.WELCOME and "url_button" not in welcome
+    replies = other.say("milk 30")
+    assert replies[0]["text"].startswith("✅ Saved")
+    assert not any("url_button" in reply for reply in replies)  # no trial invitation
+    with pg() as session:
+        assert session.get(User, tester.household()).trial_requires_setup
+        assert not session.get(User, other.household()).trial_requires_setup
+
+
+@pytest.mark.parametrize(
+    ("command", "words"), [("english", english), ("hindi", hindi), ("ml", malayalam)]
+)
+def test_direct_whatsapp_signup_saves_two_free_entries_before_the_trial(cleanup, command, words):
+    settings, pg, config = cleanup
+    settings = trial_signup(settings)
+    phone = Phone(pg, settings, config, FIRST)
+    (welcome,) = phone.say("Hi FinBoy")
+    assert welcome["text"] == english.WELCOME_BEFORE_TRIAL and "url_button" not in welcome
+    assert phone.say(command)
+    # Photos and statements wait for the trial; a photo's reply says to type or say it instead.
+    (photo,) = media(phone, "image")
+    assert photo["text"] == words.FREE_ENTRIES_PHOTO + "\n\n" + words.START_TRIAL_MESSAGE
+    assert photo["url_button"][0] == words.START_TRIAL_BUTTON
+    (statement,) = media(phone, "document")
+    assert statement["text"] == words.START_TRIAL_MESSAGE
+    # The first entry is saved, and Start My Free Trial follows its card once.
+    card, invite = phone.say("milk 50")
+    assert card["buttons"] and words.FIRST_SAVED in card["text"]
+    assert words.AUTOPAY_HINT not in card["text"]
+    assert invite["text"] == words.START_TRIAL_MESSAGE
+    label, url = invite["url_button"]
+    assert label == words.START_TRIAL_BUTTON
+    with pg() as session:
+        assert links.read(session, settings, url.split("#", 1)[1]).user_id == phone.household()
+    (second,) = phone.say("bread 30")
+    assert second["buttons"] and words.FIRST_SAVED not in second["text"]
+    # The third waits for the trial, and says so.
+    (paused,) = phone.say("eggs 60")
+    assert paused["text"] == words.FREE_ENTRIES_USED + "\n\n" + words.START_TRIAL_MESSAGE
+    assert paused["url_button"][0] == words.START_TRIAL_BUTTON
+    with pg() as session:
+        household = phone.household()
+        made = select(func.count()).select_from(Transaction).where(Transaction.user_id == household)
+        assert session.scalar(made) == 2
+        assert plans.plan_for(session, settings, household).awaiting_trial
+
+
+def test_cards_still_take_fixes_after_the_free_entries(cleanup):
+    settings, pg, config = cleanup
+    phone = Phone(pg, trial_signup(settings), config, FIRST)
+    assert phone.say("Hi FinBoy")
+    first, _invite = phone.say("milk 50")
+    (second,) = phone.say("bread 30")
+    (checkup,) = phone.say("this month")
+    assert checkup["text"].startswith(english.FREE_ENTRIES_USED)
+    (ask,) = phone.tap([second], "amount")
+    assert ask["text"] == english.CHANGE_ASK
+    (fixed,) = phone.say("40")
+    assert "url_button" not in fixed and "40" in fixed["text"]
+    (undone,) = phone.tap([first], "undo")
+    assert "url_button" not in undone
+    # Undo keeps the record (rejected), so it doesn't hand a free entry back.
+    (still,) = phone.say("eggs 60")
+    assert still["text"].startswith(english.FREE_ENTRIES_USED)
+
+
+def test_a_voice_note_is_a_free_entry_before_the_trial(cleanup, monkeypatch):
+    settings, pg, config = cleanup
+    downloads: list[str] = []
+
+    def download(_client, media_id: str, _mime_type: str) -> DownloadedMedia:
+        downloads.append(media_id)
+        return DownloadedMedia(b"synthetic audio", "audio/ogg")
+
+    monkeypatch.setattr(Meta, "download_audio", download, raising=False)
+    monkeypatch.setattr(
+        pilot.speech,
+        "transcribe_audio",
+        lambda **_kwargs: Transcript(transcript="petrol 500", detected_language="en"),
+    )
+    phone = Phone(pg, trial_signup(settings, whatsapp_trial_free_entries=1), config, FIRST)
+    assert phone.say("Hi FinBoy")
+    card, invite = media(phone, "audio")
+    assert card["text"].startswith("✅ Saved")
+    assert invite["url_button"][0] == english.START_TRIAL_BUTTON
+    # Once the free entries are used a voice note waits, before anything is downloaded.
+    (paused,) = media(phone, "audio")
+    assert paused["text"].startswith(english.FREE_ENTRIES_USED)
+    assert len(downloads) == 1

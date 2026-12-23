@@ -44,7 +44,8 @@ MONTH = re.compile(
 
 def asked(text: str) -> Callable[[Conversation], str | None] | None:
     """The check-up a whole message asks for, if it is one: "today", "this week", "this month",
-    or a total or balance question ("total", "ആകെ എത്ര", "कितना खर्च हुआ पिछले हफ्ते")."""
+    or a total or balance question ("total", "ആകെ എത്ര", "कितना खर्च हुआ पिछले हफ्ते"), also for one
+    spending category ("Friends total", "outing last 7 days")."""
     for pattern, reply in ((TODAY, today), (WEEK, week), (MONTH, month)):
         if pattern.fullmatch(text):
             return reply
@@ -52,7 +53,7 @@ def asked(text: str) -> Callable[[Conversation], str | None] | None:
     question = totals.asked(text, day)
     if question is None:
         return None
-    if question.kind == "total" and question.period is not None:
+    if question.kind == "total" and question.period is not None and question.category is None:
         # "aaj ka kharcha kitna hua", "total this week": that period's check-up already says it.
         if question.period == PeriodSpec():
             return month
@@ -181,7 +182,24 @@ def total(conversation: Conversation, question: totals.TotalAsk) -> str | None:
     """Totals and balance from the engine: free, with no model (docs/totals-round)."""
     session, words = conversation.session, conversation.words
     source = totals.Engine(session, conversation.binding.user_id)
-    if question.kind == "balance":
+    if question.category is not None:
+        part = totals.category_part(source, question.category, question.period, today_ist())
+        session.rollback()  # release the snapshot lock before any network call
+        if question.period is None:
+            text, spoken = words.category_totals(
+                category=part.category,
+                today=part.today_minor,
+                week=part.week_minor,
+                month=part.spent_minor,
+            )
+        else:
+            text, spoken = words.category_span(
+                category=part.category,
+                title=_title(words, part.start, part.end),
+                spent=part.spent_minor,
+                count=part.count,
+            )
+    elif question.kind == "balance":
         rest = totals.left(source, question.period)
         session.rollback()  # release the snapshot lock before any network call
         title = None if totals.this_month(question.period) else _title(words, rest.start, rest.end)

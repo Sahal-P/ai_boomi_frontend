@@ -92,7 +92,7 @@ const envelope = (status: number, code: string): FakeResponse => ({
 
 /** Subscription round: synthetic plans as of 25 Nov 2026 (billing specs fix the browser clock there). */
 export const PLAN_NOW = "2026-11-25T10:00:00+05:30";
-export type PlanName = "trial" | "trial-ending" | "free" | "grace" | "autopay" | "included";
+export type PlanName = "awaiting-trial" | "trial" | "trial-ending" | "free" | "grace" | "autopay" | "included";
 const PREMIUM_ROUTES = new Set(["/api/v1/assistant/ask", "/api/v1/assistant/speak", "/api/v1/assistant/transcribe", "/api/v1/imports/gpay"]);
 const LINKS: Record<string, "en" | "hi" | "ml"> = { "en-link": "en", "hi-link": "hi", "ml-link": "ml" };
 
@@ -110,6 +110,7 @@ function planFixture(name: PlanName): Json {
     autopay_status: null,
   };
   const paid = { trial_ends_at: "2026-10-01T00:00:00+05:30" };
+  if (name === "awaiting-trial") return { ...base, state: "free", premium: false, trial_ends_at: null, awaiting_trial: true };
   if (name === "trial-ending") return { ...base, trial_ends_at: "2026-11-28T00:00:00+05:30" };
   if (name === "free") return { ...base, state: "free", premium: false, trial_ends_at: "2026-11-01T00:00:00+05:30" };
   if (name === "grace") {
@@ -256,6 +257,7 @@ export class FakeFinBoyApi {
   statementOutcome: "imported" | "mismatch" = "imported";
   plan: Json | null;
   /** What PayU's answer is when the app next asks about a payment. */
+  trialOffer = { token: "synthetic-trial-offer", expires_at: "2026-11-25T12:00:00+05:30", first_charge_at: "2026-12-25T12:00:00+05:30" };
   receipt: "paid" | "scheduled" | "pending" | "failed" = "paid";
   payments: Json[] = [];
   admin: FakeAdminApi;
@@ -386,7 +388,10 @@ export class FakeFinBoyApi {
     if (path === "/api/v1/billing/link" || path === "/api/v1/billing/link/checkout") {
       const language = LINKS[String(body.token ?? "")];
       if (!language) return envelope(410, "link_expired");
-      return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({ language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: this.signedIn });
+      return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({
+        language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: this.signedIn,
+        trial_offer: plan.awaiting_trial ? this.trialOffer : null,
+      });
     }
     if (path === "/api/v1/billing/checkout" && method === "POST") return this.checkout(plan, body);
     if (path === "/api/v1/billing/receipt" && method === "POST") {
@@ -394,7 +399,11 @@ export class FakeFinBoyApi {
       if (!payment) return envelope(404, "not_found");
       if (this.receipt === "paid" && payment.status !== "paid") this.settle(plan, payment);
       if (this.receipt !== "paid") payment.status = this.receipt;
-      return ok({ status: payment.status, covers_to: payment.covers_to, autopay: false, first_charge_at: plan.trial_ends_at });
+      const trial_started = plan.awaiting_trial === true && payment.status === "scheduled";
+      return ok({
+        status: payment.status, covers_to: payment.covers_to, autopay: trial_started, trial_started,
+        first_charge_at: trial_started ? this.trialOffer.first_charge_at : plan.trial_ends_at,
+      });
     }
     if (path === "/api/v1/billing/payments") {
       return ok({ payments: this.payments.filter((item) => ["pending", "paid", "failed"].includes(String(item.status))) });
@@ -413,10 +422,11 @@ export class FakeFinBoyApi {
   private checkout(plan: Json, body: Json): FakeResponse {
     if (!plan.can_pay) return envelope(409, "already_paid");
     if (body.provider !== "razorpay") return envelope(422, "invalid_request");
+    if (plan.awaiting_trial && body.trial_offer !== this.trialOffer.token) return envelope(409, "trial_offer_expired");
     const id = this.newPayment();
     return { status: 200, body: {
       checkout_id: id, key_id: "rzp_test_synthetic", subscription_id: "sub_synthetic",
-      first_charge_at: plan.trial_ends_at,
+      first_charge_at: plan.awaiting_trial ? this.trialOffer.first_charge_at : plan.trial_ends_at,
       prefill_contact: this.signedIn && body.prefill_whatsapp === true ? "+919000000071" : null,
     } };
   }

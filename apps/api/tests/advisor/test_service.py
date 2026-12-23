@@ -71,7 +71,7 @@ def test_tools_then_a_checked_answer_saved_in_its_chat(session, settings, toolbo
             follow_ups=["And last month?", "Set a food budget"],
         ),
     )
-    answer = ask(session, settings, toolbox, "How much did I spend on food?")
+    answer = ask(session, settings, toolbox, "Why did food cost so much?")
     assert answer.intent == "advisor" and answer.policy == "answer"
     assert answer.display_text.startswith("You spent *₹4,200*")
     assert answer.follow_ups == ["And last month?", "Set a food budget"]
@@ -80,13 +80,13 @@ def test_tools_then_a_checked_answer_saved_in_its_chat(session, settings, toolbo
     first, second = model.calls
     assert first["store"] is False and first["tool_choice"] == "auto"
     assert first["input"][0]["role"] == "system" and first["input"][-1]["content"] == (
-        "How much did I spend on food?"
+        "Why did food cost so much?"
     )
     outputs = [item for item in second["input"] if item.get("type") == "function_call_output"]
     assert [item["call_id"] for item in outputs] == ["call_1", "call_2"]
     rows = session.scalars(select(AdvisorMessage).order_by(AdvisorMessage.created_at)).all()
     assert [(row.role, row.text) for row in rows] == [
-        ("user", "How much did I spend on food?"),
+        ("user", "Why did food cost so much?"),
         ("assistant", answer.display_text),
     ]
     assert sorted(rows[1].tool_names) == ["category_spending", "find_payments"]
@@ -106,16 +106,16 @@ def test_a_figure_finboy_does_not_have_gets_one_correction(session, settings, to
 def test_still_unchecked_falls_back_to_the_rules(session, settings, toolbox, scripted, rules):
     scripted(reply("Save ₹9,999."), reply("Save ₹8,888."))
     # A plain total is answered by code before the model (test_totals_and_balance_...).
-    answer = ask(session, settings, toolbox, "How much did I spend on food?")
+    answer = ask(session, settings, toolbox, "Why did food cost so much?")
     assert answer.display_text == "Rules answer" and answer.thread_id is not None
     assert rules[0]["rules_only"] is True
     saved = session.scalars(select(AdvisorMessage.text)).all()
-    assert saved == ["How much did I spend on food?", "Rules answer"]
+    assert saved == ["Why did food cost so much?", "Rules answer"]
 
 
 def test_an_unavailable_model_falls_back_to_the_rules(session, settings, toolbox, scripted, rules):
     scripted(ProviderUnavailable("assistant_unavailable"))
-    answer = ask(session, settings, toolbox, "How much did I spend on food this month?")
+    answer = ask(session, settings, toolbox, "Why did food cost so much this month?")
     assert answer.display_text == "Rules answer" and len(rules) == 1
 
 
@@ -199,12 +199,12 @@ def test_with_memory_off_nothing_is_read_or_saved(session, settings, toolbox, sc
 
 def test_a_whatsapp_chat_continues_until_six_quiet_hours(session, settings, toolbox, scripted):
     model = scripted(reply("Food this month is ₹4,200."), reply("Last month it was ₹3,000."))
-    first = ask(session, settings, toolbox, "Food this month?", channel="whatsapp")
+    first = ask(session, settings, toolbox, "Why is food so costly this month?", channel="whatsapp")
     second = ask(session, settings, toolbox, "And last month?", channel="whatsapp")
     assert first.thread_id == second.thread_id
     turns = [item for item in model.calls[1]["input"] if item.get("role") in {"user", "assistant"}]
     assert [item["content"] for item in turns] == [
-        "Food this month?",
+        "Why is food so costly this month?",
         "Food this month is ₹4,200.",
         "And last month?",
     ]
@@ -225,7 +225,7 @@ def test_another_households_chat_is_not_found(session, settings, toolbox, script
 
 def test_speech_in_the_wrong_script_is_not_spoken(session, settings, toolbox, scripted):
     scripted(reply("इस महीने खाने पर ₹4,200 खर्च हुए।", speech="Is mahine ₹4,200 kharch hue"))
-    answer = ask(session, settings, toolbox, "इस महीने खाने पर कितना खर्च?", display_style="hi")
+    answer = ask(session, settings, toolbox, "इस महीने खाने पर इतना खर्च क्यों?", display_style="hi")
     assert answer.display_language == "hi" and answer.display_script == "Deva"
     assert answer.speech_text == "" and answer.speech_language == "hi"
 

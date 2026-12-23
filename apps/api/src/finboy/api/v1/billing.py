@@ -17,7 +17,7 @@ from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.core.languages import Language
 from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, Subscription
-from finboy.services.billing import checkout, contact, links, mandates, razorpay
+from finboy.services.billing import checkout, contact, links, mandates, razorpay, trial
 from finboy.services.billing.views import PlanView, plan_view
 
 logger = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ class LinkInput(BaseModel):
 
 class LinkStartInput(StartInput, LinkInput):
     prefill_whatsapp: bool = False
+    trial_offer: str | None = Field(default=None, max_length=512)
 
 
 class Confirmation(BaseModel):
@@ -64,6 +65,7 @@ class ReceiptView(BaseModel):
     covers_to: datetime | None = None
     first_charge_at: datetime | None = None
     autopay: bool = False
+    trial_started: bool = False
 
 
 class PaymentView(BaseModel):
@@ -88,6 +90,7 @@ class LinkView(BaseModel):
     # FinBoy's public WhatsApp number, for "Back to WhatsApp".
     whatsapp_number: str | None
     can_prefill_whatsapp: bool = False
+    trial_offer: trial.TrialOffer | None = None
 
 
 def _settings(request: Request) -> Settings:
@@ -102,11 +105,19 @@ def _plan(session: Session, settings: Settings, user_id: UUID) -> PlanView:
 
 
 def _started(
-    session: Session, settings: Settings, user_id: UUID, via: Literal["web", "link"]
+    session: Session,
+    settings: Settings,
+    user_id: UUID,
+    via: Literal["web", "link"],
+    trial_offer: str | None = None,
 ) -> CheckoutView:
     if settings.razorpay_key_id is None:
         raise AccessError("billing_unavailable")
-    enrollment = checkout.start(session, settings, user_id, via=via)
+    enrollment = (
+        checkout.start(session, settings, user_id, via=via, trial_offer=trial_offer)
+        if trial_offer is not None
+        else checkout.start(session, settings, user_id, via=via)
+    )
     return CheckoutView(
         checkout_id=enrollment.id,
         key_id=settings.razorpay_key_id,
@@ -136,9 +147,18 @@ def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
     settings = _settings(request)
     signed = _signed_household(request, session)
     holder = links.read(session, settings, body.token)
+    plan = _plan(session, settings, holder.user_id)
     return LinkView(
         language=holder.language,
-        plan=_plan(session, settings, holder.user_id),
+        plan=plan,
+        trial_offer=trial.issue(
+            settings,
+            holder.user_id,
+            datetime.now(UTC),
+            checkout.open_enrollment(session, holder.user_id),
+        )
+        if plan.awaiting_trial and plan.can_pay
+        else None,
         whatsapp_number=settings.whatsapp_public_number,
         can_prefill_whatsapp=signed == holder.user_id
         and contact.linked_whatsapp_number(session, settings, holder.user_id) is not None,
@@ -156,7 +176,7 @@ def link_checkout(body: LinkStartInput, request: Request, session: DB) -> Checko
         if signed == holder.user_id
         else None
     )
-    result = _started(session, settings, holder.user_id, "link")
+    result = _started(session, settings, holder.user_id, "link", body.trial_offer)
     result.prefill_contact = phone
     return result
 
@@ -187,6 +207,7 @@ def _receipt(session: Session, enrollment: RazorpayEnrollment) -> ReceiptView:
         covers_to=plan.paid_through if enrollment.paid_invoices and plan else None,
         first_charge_at=enrollment.first_charge_at,
         autopay=state != "created" and state not in razorpay.TERMINAL,
+        trial_started=enrollment.starts_trial and status == "scheduled",
     )
 
 

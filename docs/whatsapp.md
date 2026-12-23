@@ -737,6 +737,42 @@ See `docs/personal-categories/contract.md`. It is behind `PERSONAL_CATEGORIES_EN
 - **At ten.** An 11th name opens a card to remove one; the new name is added after the tap.
 - **Next time.** The next entry from the same payee or item gets the name.
 
+## Lengths of time and category totals (3 December 2026)
+
+See `docs/period-questions/contract.md`.
+
+- **Lengths of time.** "last 7 days", "3 months", "पिछले 7 दिन" and "കഴിഞ്ഞ 7 ദിവസം" are never
+  amounts.
+  - "Outing last 7 day" asks a question, and code reads it as one.
+  - "milk 30 days 1800" is ₹1,800.
+  - "maid 200 day" and "rent 500 month" keep their amounts.
+- **Category words are not payees.** "Friends 22" saves ₹22 under Friends & outings with no payee.
+  "Swiggy 300" keeps Swiggy.
+- **One category's total.** Code answers these from the engine, with no model:
+  - "Friends total", "total Friend today", "food this week" and "outing last 7 days";
+  - "खाने का कुल खर्च" and "ഭക്ഷണം ആകെ എത്ര".
+
+  With no period, the reply gives the category today, this week and this month. Payees,
+  businesses, two categories and money coming in still go to Ask.
+
+## First day from an ad (13 December 2026)
+
+See `docs/first-day-round/contract.md`.
+
+- **One message at a time.** A household's messages are answered one at a time, in the order they
+  arrived. A message that fails before any reply gets "please send it again" in its language.
+- **Voice notes.** A transcript in a script FinBoy can't read is heard once more in Malayalam
+  (South Indian scripts) or Hindi (North Indian scripts). A reported language counts only when the
+  transcript is written in its script, and a transcript written only in Malayalam gets a
+  Malayalam reply. Nobody gets a Hindi reply from a misread script.
+- **Openers.** With no entries yet, "ok", "hi", "FinBoy", emoji alone or "how does this work" get
+  a how-to in the household's language, with no model call.
+- **Languages in words.** "Malayalathil para", "in English" and "हिंदी में बोलो" choose that reply
+  language.
+- **Click-to-WhatsApp ads.** A new household's first message from such an ad records where it
+  came from: "meta · whatsapp_ad · <ad ID>" in admin. The click ID and the ad's words are never
+  kept.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or
@@ -752,3 +788,28 @@ diary cards. The next normal inbound message after the trial receives an **Unloc
 existing mandate gets a payment-status or recovery reply. Existing records and account
 controls stay accessible on the web. Sign-in, STOP/START, and language and privacy controls
 remain available in chat. The gate sends no messages at the moment a trial expires.
+
+### Start a trial from WhatsApp
+
+When `WHATSAPP_TRIAL_SETUP_REQUIRED` is enabled, households signing up directly in WhatsApp
+try the diary before they start the trial, then get a localized Start My Free Trial button in
+chat. Until Razorpay verifies setup, web sign-in, Free features and account controls remain
+available. The offer shows the first ₹99 billing date in IST. The switch defaults to off. See
+[WhatsApp signup trial](subscription-round/razorpay.md#whatsapp-signup-trial).
+
+- **Free entries:** the diary saves the first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 2) typed
+  or spoken entries. Their welcome leaves out photos.
+- **Invitation:** Start My Free Trial follows the first saved entry's card once, in the reply's
+  offer slot. Since 13 December 2026 the evening check-in's offer follows it, in the follow-up
+  slot, while the household still has free entries (`docs/first-day-round/contract.md`).
+- **Photos and statements:** they wait for the trial. A photo's reply says to type or say the
+  entry instead.
+- **After the free entries:**
+  - new entries, questions and check-ups get the button, with a line to send them again once
+    the trial starts;
+  - a voice note waits before it is downloaded;
+  - the cards already sent still take Undo, Amount, Category and typed fixes.
+- **Counting:** each diary message that saved something counts once, however many items it
+  listed; any other record counts on its own. Undone entries still count, so Undo doesn't give
+  an entry back (13 December 2026).
+- **`WHATSAPP_TRIAL_FREE_ENTRIES=0`:** pauses the diary from the first message, as before.

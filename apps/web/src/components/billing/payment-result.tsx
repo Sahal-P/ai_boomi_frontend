@@ -12,7 +12,11 @@ const LONGEST_DELAY = 5_000;
 const GIVE_UP_AFTER = 60_000;
 
 /** Polls one payment until Razorpay's answer is known: fast at first, then backing off. */
-export function useReceipt(paymentId: string | null, onPaid?: () => void) {
+export function useReceipt(
+  paymentId: string | null,
+  onPaid?: () => void,
+  waitMs = GIVE_UP_AFTER,
+) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   // The latest callback, so a parent re-rendering never restarts the polling below.
@@ -39,7 +43,7 @@ export function useReceipt(paymentId: string | null, onPaid?: () => void) {
       } catch (error) {
         if (isAbort(error) || controller.signal.aborted) return;
       }
-      if (Date.now() - started > GIVE_UP_AFTER) {
+      if (Date.now() - started > waitMs) {
         setWaitedLong(true);
         return;
       }
@@ -51,7 +55,7 @@ export function useReceipt(paymentId: string | null, onPaid?: () => void) {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [paymentId]);
+  }, [paymentId, waitMs]);
   return { receipt, waitedLong };
 }
 
@@ -87,6 +91,7 @@ export function PaymentResult({
   onPage = false,
   words = {
     paid: "You're on Premium",
+    trialStarted: "Trial started",
     paidThrough: (date: string) => `Paid through ${date}.`,
     autopay: "AutoPay is on — it renews by itself.",
     done: "Done",
@@ -113,6 +118,7 @@ export function PaymentResult({
   onPage?: boolean;
   words?: {
     paid: string;
+    trialStarted: string;
     paidThrough: (date: string) => string;
     autopay: string;
     done: string;
@@ -155,7 +161,7 @@ export function PaymentResult({
         <DrawnCheck />
         <div className="min-w-0 flex-1">
           <h2 className={onPage ? "text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.045em]" : "text-2xl font-extrabold tracking-[-0.045em]"}>
-            {scheduled ? words.scheduled : words.paid}
+            {receipt.trial_started ? words.trialStarted : scheduled ? words.scheduled : words.paid}
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-sunflower-ink">
             {scheduled && receipt.first_charge_at ? words.scheduledFor(formatDate(receipt.first_charge_at)) : (

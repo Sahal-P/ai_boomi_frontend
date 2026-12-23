@@ -28,6 +28,8 @@ class User(Base):
     # Self-serve households (docs/signup-round/contract.md); NULL for the owner and pilots.
     joined_via: Mapped[str | None] = mapped_column(Text)
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trial_requires_setup: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    activated_trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     trial_end_override: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Every session carries this number; bumping it signs the household out everywhere.
     session_epoch: Mapped[int] = mapped_column(Integer, server_default=text("0"))

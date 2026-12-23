@@ -73,6 +73,15 @@ WELCOME = (
 WELCOME_SPEECH = (
     "Thank you! Try it now: send chai twenty, or just say what you spent. I save it at once."
 )
+# Someone with no entries yet who wrote "ok", "hi" or "how does this work"
+# (docs/first-day-round/contract.md).
+HOW_TO = (
+    "I keep your money diary 📒\n"
+    "👉 Just send what you spend, like *chai 20*\n"
+    "🎤 Or say it in a voice note\n"
+    "Send *today* any time to see today's total."
+)
+HOW_TO_SPEECH = "Just tell me what you spend, like chai twenty. I keep the account for you."
 FIRST_SAVED = (
     "🎉 Your first entry is saved! Send each spend like this.\n"
     'Send "this month" to see your month, or "food budget 5000" to set a budget.'
@@ -424,6 +433,25 @@ def span_totals(
     if top:
         lines.append("🏷️ Most on: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
     return "\n".join(lines), f"{title}: {spoken_money(spent, 'en')} went out."
+
+
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "Friends total", "how much on food": one spending category today, this week and this
+    month (docs/period-questions/contract.md)."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 Today {money(today)} · This week {money(week)} · This month {money(month)}",
+    ]
+    return "\n".join(lines), f"This month {spoken_money(month, 'en')} went on {label(category)}."
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    """ "total Friend today", "outing last 7 days": one spending category in one period."""
+    lines = [
+        f"🏷️ {label(category)} · {title}",
+        f"💸 {money(spent)} · {count} {'entry' if count == 1 else 'entries'}",
+    ]
+    return "\n".join(lines), f"{title}: {spoken_money(spent, 'en')} went on {label(category)}."
 
 
 def balance(
@@ -781,6 +809,27 @@ AUTOPAY_WELCOME = (
     "Your WhatsApp diary is free for 30 days. After that, continue here with Premium at ₹99/month."
 )
 
+START_TRIAL_BUTTON = "Start My Free Trial"
+START_TRIAL_MESSAGE = (
+    "*Try FinBoy Premium FREE for 30 days 💛*\n\n"
+    "Track your expenses, understand your spending and take control of your money "
+    "— right here on WhatsApp.\n\n"
+    "30 days free, then ₹99/month. Cancel anytime.\n\n"
+    "₹5 refundable payment verification may apply."
+)
+
+# A WhatsApp signup's free entries before its trial (docs/whatsapp.md): typed or spoken, so this
+# welcome leaves out photos, which wait for the trial.
+WELCOME_BEFORE_TRIAL = (
+    "Thank you! 🙏 Now just send me what you spend.\n"
+    "👉 Try it now: send *chai 20*\n"
+    "🎤 Or say it in a voice note\n"
+    "I'll save it at once and show you ✅"
+)
+FREE_ENTRIES_USED = "You've used your free entries. Start your free trial, then send this again."
+FREE_ENTRIES_PHOTO = (
+    "📷 Photos are read once your free trial starts. For now, type or say it, like *chai 20*."
+)
 
 # Personal categories (docs/personal-categories/contract.md).
 CATEGORY_OWN_HINT = "Not here? Type a name, like: kuri"

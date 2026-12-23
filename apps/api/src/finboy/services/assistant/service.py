@@ -45,8 +45,9 @@ def answer_question(
         raise ValueError("A question is required")
     style, language = resolve_style(request.text, request.display_style)
     question = totals.asked(request.text, today_ist())
-    if question is not None:
+    if question is not None and question.category is None:
         # Totals and balance come straight from the engine, with no model (docs/totals-round).
+        # A category's total keeps the rules' own answer below, which lists its payments.
         return totals.answer(
             totals.Engine(session, user_id),
             session=session,

@@ -71,6 +71,14 @@ WELCOME = (
     "मैं तुरंत जोड़कर दिखा दूँगा ✅"
 )
 WELCOME_SPEECH = "धन्यवाद! अभी आज़माइए: चाय बीस भेजिए, या बोलकर बताइए। मैं तुरंत जोड़ दूँगा।"
+# कोई नया, जिसने अभी कुछ नहीं जोड़ा और "ok", "hi" या "यह कैसे काम करता है" लिखा।
+HOW_TO = (
+    "मैं आपके पैसों का हिसाब रखता हूँ 📒\n"
+    "👉 बस खर्च भेजिए, जैसे *चाय 20*\n"
+    "🎤 या वॉइस नोट में बोल दीजिए\n"
+    "आज का कुल देखने के लिए कभी भी *आज* भेजिए।"
+)
+HOW_TO_SPEECH = "बस बताइए क्या खर्च किया, जैसे चाय बीस। हिसाब मैं रखूँगा।"
 FIRST_SAVED = (
     "🎉 पहला हिसाब जुड़ गया! हर खर्च ऐसे ही भेजिए।\n"
     'महीने का हिसाब देखने के लिए "इस महीने" लिखिए, बजट के लिए "खाने का बजट 5000"।'
@@ -407,6 +415,20 @@ def span_totals(
     return "\n".join(lines), f"{title} में {spoken_money(spent, 'hi')} गए।"
 
 
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "खाने का कुल खर्च": एक श्रेणी का आज, इस हफ्ते और इस महीने का खर्च."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 आज {money(today)} · इस हफ्ते {money(week)} · इस महीने {money(month)}",
+    ]
+    return "\n".join(lines), f"इस महीने {label(category)} में {spoken_money(month, 'hi')} गए।"
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    lines = [f"🏷️ {label(category)} · {title}", f"💸 {money(spent)} · {count} बातें"]
+    return "\n".join(lines), f"{title}: {label(category)} में {spoken_money(spent, 'hi')} गए।"
+
+
 def balance(
     *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
 ) -> tuple[str, str]:
@@ -721,6 +743,27 @@ TRIAL_CHECKOUT_BUTTON = "प्रीमियम पाएं"
 AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
 AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"
 
+START_TRIAL_BUTTON = "मुफ़्त ट्रायल शुरू"
+START_TRIAL_MESSAGE = (
+    "*FinBoy Premium 30 दिन मुफ़्त आज़माएँ 💛*\n\n"
+    "अपने खर्च दर्ज करें, समझें कि पैसे कहाँ जा रहे हैं और अपने पैसों पर नियंत्रण रखें "
+    "— यहीं WhatsApp पर।\n\n"
+    "30 दिन मुफ़्त, फिर ₹99 प्रति माह। कभी भी रद्द करें।\n\n"
+    "भुगतान की पुष्टि के लिए ₹5 काटे जा सकते हैं। यह रकम वापस कर दी जाएगी।"
+)
+
+# A WhatsApp signup's free entries before its trial (docs/whatsapp.md): typed or spoken, so this
+# welcome leaves out photos, which wait for the trial.
+WELCOME_BEFORE_TRIAL = (
+    "धन्यवाद! 🙏 अब जो भी खर्च हो, बस यहाँ भेज दीजिए।\n"
+    "👉 अभी आज़माइए: *चाय 20* भेजिए\n"
+    "🎤 या बोलकर वॉइस नोट भेजिए\n"
+    "मैं तुरंत जोड़कर दिखा दूँगा ✅"
+)
+FREE_ENTRIES_USED = "आपकी मुफ़्त एंट्रियाँ पूरी हो गईं। मुफ़्त ट्रायल शुरू करके इसे दोबारा भेजिए।"
+FREE_ENTRIES_PHOTO = (
+    "📷 मुफ़्त ट्रायल शुरू होने के बाद फ़ोटो पढ़ी जाएँगी। अभी लिखकर या बोलकर भेजिए, जैसे *चाय 20*।"
+)
 
 # Personal categories (docs/personal-categories/contract.md).
 CATEGORY_OWN_HINT = "यहाँ नहीं है? नाम लिखिए, जैसे: किटी"

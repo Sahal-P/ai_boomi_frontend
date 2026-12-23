@@ -7,7 +7,9 @@ Nothing here identifies a person: the link's campaign tags, the page and its lan
 browser and phone classes, and times. The User-Agent is read once and never kept or logged.
 """
 
+import logging
 import re
+import secrets
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -16,6 +18,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Select, Subquery, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from finboy.db.models.core import User
@@ -31,7 +34,12 @@ SUFFIX = re.compile(
     r"^(?P<text>.*?)\s*\(\s*ref\s+(?P<ref>[2-9A-HJ-NP-Z]{6})\s*\)\s*$", re.IGNORECASE | re.DOTALL
 )
 LANGUAGES = {"en", "hi", "ml"}
+REF_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # REF_PATTERN's letters, as the pages use
+# A click-to-WhatsApp ad opens WhatsApp itself, so its visit has no page of FinBoy's.
+AD_LANDING = "/whatsapp-ad"
 KEEP = timedelta(days=90)  # visits that led to no sign-up
+
+logger = logging.getLogger(__name__)
 TIDY_BATCH = 500
 MAX_ROWS = 50_000  # a funnel reads at most this many visits
 
@@ -156,6 +164,48 @@ def claim(session: Session, ref: str | None, user_id: UUID) -> bool:
         .values(user_id=user_id, joined_at=datetime.now(UTC))
     )
     return bool(result.rowcount)
+
+
+def from_ad(
+    session: Session, user_id: UUID, *, ad_id: str, kind: str, network: str, at: datetime
+) -> bool:
+    """A new household whose first message came from a click-to-WhatsApp ad (docs/first-day-
+    round). The ad opened WhatsApp, so its visit opens, taps and joins with that message.
+
+    Source "meta", medium "whatsapp_ad" (or "whatsapp_post" for a boosted post), the ad's ID as
+    the campaign, and the app it ran in. No click ID, ad text or media is kept. A failure only
+    loses the attribution, never the message: it runs in its own savepoint.
+    """
+    campaign = clean_tag(ad_id)
+    if campaign is None:
+        return False
+    values = {
+        "source": "meta",
+        "medium": f"whatsapp_{kind if kind in {'ad', 'post'} else 'ad'}",
+        "campaign": campaign,
+        "landing": AD_LANDING,
+        "browser": network if network in {"instagram", "facebook"} else "other",
+        "platform": "other",
+        "created_at": at,
+        "tapped_at": at,
+        "joined_at": at,
+        "user_id": user_id,
+    }
+    try:
+        for _ in range(3):  # a new random ref; one that clashes with an older visit is redrawn
+            ref = "".join(secrets.choice(REF_LETTERS) for _ in range(6))
+            with session.begin_nested():
+                created = session.scalar(
+                    insert(SignupVisit)
+                    .values(id=uuid4(), ref=ref, **values)
+                    .on_conflict_do_nothing(index_elements=[SignupVisit.ref])
+                    .returning(SignupVisit.id)
+                )
+            if created is not None:
+                return True
+    except SQLAlchemyError:
+        logger.warning("signup.ad_visit_failed", extra={"outcome": "skipped"})
+    return False
 
 
 def unlink(session: Session, user_id: UUID) -> int:

@@ -211,3 +211,27 @@ def test_every_tool_has_a_strict_schema() -> None:
     for item in definitions:
         assert item["function"]["strict"] is True
         assert item["function"]["parameters"]["additionalProperties"] is False
+
+
+def test_the_past_n_days_end_today() -> None:
+    week = to_spec(period("last_n_days", days=7), TODAY)
+    assert week == PeriodSpec(kind="range", start_date=date(2026, 11, 1), end_date=TODAY)
+    for days in (None, 1, 400):
+        with pytest.raises(ToolError):
+            to_spec(period("last_n_days", days=days), TODAY)
+    # Older callers that leave days out still validate.
+    older = {"year": None, "month": None, "start_date": None, "end_date": None, "months": None}
+    assert ToolPeriod.model_validate({"kind": "today", **older}).days is None
+
+
+def test_a_payee_that_is_a_category_word_searches_the_category() -> None:
+    """ "total Friend today" once found only a payee named "Friends": a category word says what
+    the money was for, so find_payments reads it as the category (docs/period-questions)."""
+    asked = {"period": whole("this_month"), "category": None, "direction": "out", "limit": 20}
+    found = run("find_payments", asked | {"payee": "Food"})
+    food = FixtureToolbox().find_transactions(PeriodSpec(), "food_dining", None)
+    assert found["payee_read_as_category"] == "food_dining"
+    assert found["payments_found"] == len(food) > 0
+    assert {row["category"] for row in found["listed"]} == {"food_dining"}
+    business = run("find_payments", asked | {"payee": "swiggy"})
+    assert "payee_read_as_category" not in business and business["payments_found"] == 2

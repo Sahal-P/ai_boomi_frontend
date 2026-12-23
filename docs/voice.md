@@ -387,3 +387,18 @@ transcribes with OpenAI. The human asked for the fixes below and for Gemini to g
   or `sarvam` (Bulbul, after the Sarvam dashboard steps). An older env file that still says
   `gemini` reads as `off`. Readiness and the admin panel report Malayalam speech as `off`,
   `configured` or `missing`. Leftover `GEMINI_*` variables are ignored and can be deleted.
+
+## Scripts FinBoy can't read (13 December 2026)
+
+See `docs/first-day-round/contract.md`.
+
+- **The incident.** `gpt-transcribe` wrote Malayalam voice notes in Tamil script, which the
+  diary can't read. One was reported as Hindi, so its speaker got a Hindi reply.
+- **Reported languages.** As with Sarvam and Groq, a reported language now counts only when the
+  transcript is written in its script.
+- **A second pass.** With no chosen language, a transcript in Tamil, Telugu or Kannada script is
+  heard once more in Malayalam, and one in Bengali, Gurmukhi, Gujarati, Odia or Arabic script in
+  Hindi. The second transcript is kept only when it is in a script FinBoy reads; otherwise, or
+  when the second pass fails, the first stays.
+- **Cost.** It is one more call, for those notes only.
+

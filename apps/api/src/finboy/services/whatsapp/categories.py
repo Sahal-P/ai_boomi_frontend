@@ -171,3 +171,28 @@ def named(text: str) -> Category | None:
     padded = _words(text)
     found = [(len(name), category) for name, category in NAMES.items() if name in padded]
     return max(found)[1] if found else None
+
+
+# Synonyms that are also businesses: "Swiggy 300" says who was paid, and "swiggy total" asks about
+# that payee, so these are never read as a bare category word.
+BRANDS = frozenset({"swiggy", "zomato", "uber", "ola", "amazon", "flipkart", "netflix"})
+
+
+def generic(text: str) -> Category | None:
+    """The category a whole name only describes ("Friends", "food", "राशन", "ഭക്ഷണം"): it says
+    what the money was for, not who got it. A business such as Swiggy is not one."""
+    words = _words(text)
+    return None if words.strip() in BRANDS else NAMES.get(words)
+
+
+def asked(text: str) -> Category | None:
+    """The category a question's words name, also in the singular or plural ("total Friend
+    today", "movies this month"). A business stays a payee."""
+    found = generic(text)
+    words = _words(text).strip()
+    if found is not None or not words.isascii() or " " in words:
+        return found
+    for other in (f"{words}s", words.removesuffix("s"), words.removesuffix("es")):
+        if other and other != words and other not in BRANDS and (found := NAMES.get(f" {other} ")):
+            return found
+    return None

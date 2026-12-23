@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -42,6 +43,73 @@ COMMANDS = {
     "തുടങ്ങുക": "start",
     "തുടങ്ങൂ": "start",
 }
+# A whole message asking for a reply language in a few more words, like "malayalathil para",
+# "in english" or "हिंदी में बोलो". It chooses that language as the bare words above do
+# (docs/first-day-round/contract.md).
+ASKED_LANGUAGE = re.compile(
+    r"(?:(?:reply|talk|speak|say it) )?(?:in )?"
+    r"(?P<language>english|hindi|malayalam|malayalathil|malayalattil|malayalamil|malayalathilu"
+    r"|മലയാളത്തിൽ|മലയാളം|हिंदी|हिन्दी|इंग्लिश|अंग्रेज़ी|अंग्रेजी)"
+    r"(?: (?:il|lu|me|mein|mai|main|please|pls|plz|para+|praa?|parayu+|parayoo|parayamo"
+    r"|paranju tharu|mathi|bolo|boliye|batao|venam|vennam|പറയൂ|പറ|പറയാമോ|മതി|में|मे|बोलो"
+    r"|बोलिए|बताओ)){0,2}"
+)
+SPOKEN_LANGUAGES = {
+    "english": "en",
+    "इंग्लिश": "en",
+    "अंग्रेज़ी": "en",
+    "अंग्रेजी": "en",
+    "hindi": "hi",
+    "हिंदी": "hi",
+    "हिन्दी": "hi",
+}  # every other match names Malayalam
+AD_ID = re.compile(r"[0-9]{1,32}")
+
+
+def asked_language(text: str) -> str | None:
+    """The language a whole message asks for in a few words, if it is only that."""
+    plain = " ".join(re.sub(r"[.,!?।🙏]+", " ", text.casefold()).split())
+    found = ASKED_LANGUAGE.fullmatch(plain)
+    return SPOKEN_LANGUAGES.get(found["language"], "ml") if found else None
+
+
+@dataclass(frozen=True)
+class AdClick:
+    """The Meta ad a household's message came from: a click-to-WhatsApp ad's `referral`.
+
+    Only the ad's ID, whether it was an ad or a boosted post, and the app it ran in are read.
+    The click ID, the ad's words and its media are never kept (docs/first-day-round).
+    """
+
+    ad_id: str
+    kind: Literal["ad", "post"]
+    network: Literal["instagram", "facebook", "other"]
+
+
+def _network(url: object) -> Literal["instagram", "facebook", "other"]:
+    host = ""
+    if isinstance(url, str) and len(url) <= 2048:
+        try:
+            host = (urlsplit(url).hostname or "").casefold()
+        except ValueError:
+            host = ""
+    if host in {"instagram.com", "instagr.am"} or host.endswith(".instagram.com"):
+        return "instagram"
+    if host in {"facebook.com", "fb.com", "fb.me", "m.me"} or host.endswith(
+        (".facebook.com", ".fb.com", ".fb.me")
+    ):
+        return "facebook"
+    return "other"
+
+
+def ad_click(referral: object) -> AdClick | None:
+    """The ad a message's `referral` names; None for anything else or anything unreadable."""
+    if not isinstance(referral, dict):
+        return None
+    ad_id, kind = referral.get("source_id"), referral.get("source_type", "ad")
+    if not isinstance(ad_id, str) or not AD_ID.fullmatch(ad_id) or kind not in {"ad", "post"}:
+        return None
+    return AdClick(ad_id, kind, _network(referral.get("source_url")))
 
 
 @dataclass(frozen=True)
@@ -60,10 +128,13 @@ class InboundQuestion:
     # The page visit a prefilled greeting came from (docs/ad-journey-round/contract.md); the
     # " (ref XXXXXX)" it arrived with is already gone from `text`.
     ref: str | None = None
+    # The click-to-WhatsApp ad it came from, when Meta says so (docs/first-day-round).
+    ad: AdClick | None = None
 
     @property
     def command(self) -> str | None:
-        return COMMANDS.get(self.text.strip().lower())
+        text = self.text.strip().lower()
+        return COMMANDS.get(text) or (asked_language(text) if text else None)
 
 
 MESSAGE_ID = re.compile(r"[A-Za-z0-9_.=+/-]{1,256}")
@@ -242,9 +313,14 @@ def _question(item: object, config: ChannelConfig) -> InboundQuestion | None:
         _skipped("message", "invalid_time")
         return None
     quoted = msg.context.message_id if msg.context else None
+    # Meta names the click-to-WhatsApp ad on the messages it brought; read apart from the
+    # message, so an odd referral never costs the message itself.
+    ad = ad_click(item.get("referral"))
     if msg.type == "text" and msg.text is not None:
         body, ref = visits.split_ref(msg.text.body)
-        return InboundQuestion(msg.id, msg.from_, when, "text", body, context_id=quoted, ref=ref)
+        return InboundQuestion(
+            msg.id, msg.from_, when, "text", body, context_id=quoted, ref=ref, ad=ad
+        )
     if msg.type == "audio" and msg.audio is not None:
         return InboundQuestion(
             msg.id,
@@ -254,10 +330,17 @@ def _question(item: object, config: ChannelConfig) -> InboundQuestion | None:
             media_id=msg.audio.id,
             mime_type=msg.audio.mime_type,
             context_id=quoted,
+            ad=ad,
         )
     if msg.type == "image" and msg.image is not None:
         return InboundQuestion(
-            msg.id, msg.from_, when, "image", media_id=msg.image.id, mime_type=msg.image.mime_type
+            msg.id,
+            msg.from_,
+            when,
+            "image",
+            media_id=msg.image.id,
+            mime_type=msg.image.mime_type,
+            ad=ad,
         )
     if msg.type == "document" and msg.document is not None:
         return InboundQuestion(
@@ -267,6 +350,7 @@ def _question(item: object, config: ChannelConfig) -> InboundQuestion | None:
             "document",
             media_id=msg.document.id,
             mime_type=msg.document.mime_type,
+            ad=ad,
         )
     if (
         msg.type == "interactive"

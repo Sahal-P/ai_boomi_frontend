@@ -12,6 +12,7 @@ export const planSchema = z.object({
   next_charge_on: z.iso.date().nullable(),
   grace_until: instant.nullable(),
   price_minor: z.number().int().positive(),
+  awaiting_trial: z.boolean().optional(),
   can_pay: z.boolean(),
   autopay_status: z.enum(["created", "authenticated", "active", "pending", "halted", "paused", "resumed"]).nullable().default(null),
 });
@@ -31,6 +32,7 @@ const receiptSchema = z.object({
   first_charge_at: instant.nullable().default(null),
   covers_to: instant.nullable(),
   autopay: z.boolean(),
+  trial_started: z.boolean().optional(),
 });
 export type Receipt = z.infer<typeof receiptSchema>;
 
@@ -50,6 +52,7 @@ export type Payment = z.infer<typeof paymentSchema>;
 const linkSchema = z.object({
   language: z.enum(["en", "hi", "ml"]),
   can_prefill_whatsapp: z.boolean().optional(),
+  trial_offer: z.object({ token: z.string(), expires_at: instant, first_charge_at: instant }).nullish(),
   plan: planSchema,
   whatsapp_number: z
     .string()
@@ -90,8 +93,8 @@ export const cancelAutopay = () =>
 export const getPayLink = (token: string, signal?: AbortSignal) =>
   requestJson("/api/v1/billing/link", linkSchema, { method: "POST", ...jsonBody({ token }), signal });
 
-export const startLinkCheckout = (token: string, prefillWhatsApp = false) =>
+export const startLinkCheckout = (token: string, prefillWhatsApp = false, trialOffer?: string) =>
   requestJson("/api/v1/billing/link/checkout", checkoutSchema, {
     method: "POST",
-    ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}) }),
+    ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}), ...(trialOffer ? { trial_offer: trialOffer } : {}) }),
   });

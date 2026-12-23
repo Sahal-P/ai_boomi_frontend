@@ -57,7 +57,7 @@ export function Hero() {
           </div>
           <p className="mt-5 max-w-[30rem] text-sm leading-relaxed text-sunflower-ink">
             Text entries and typed questions are free. Voice and photo reading are Premium: {PREMIUM_PRICE} a month after{" "}
-            {TRIAL_DAYS} free days. No card needed. By continuing, you agree to our{" "}
+            {TRIAL_DAYS} free days. WhatsApp signups may require payment setup. By continuing, you agree to our{" "}
             <Link href="/terms" className="font-semibold text-ink underline underline-offset-4">
               terms and conditions
             </Link>

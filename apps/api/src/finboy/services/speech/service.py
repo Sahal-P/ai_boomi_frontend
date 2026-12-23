@@ -1,6 +1,8 @@
 """Reusable bounded speech APIs. Provider failure never affects a separate text answer."""
 
+import logging
 import re
+from collections.abc import Callable
 from typing import Literal
 
 from openai import APIError, OpenAI
@@ -27,6 +29,21 @@ REPORTED_LANGUAGES: dict[str, Language] = {
     "ml-in": "ml",
 }
 NATIVE_SCRIPTS = {"hi": (0x0900, 0x097F), "ml": (0x0D00, 0x0D7F)}
+# Scripts FinBoy doesn't read, each with the supported language most likely spoken instead.
+# Malayalam voice notes came back in Tamil script on 12 and 13 December 2026, so a transcript in
+# a South Indian script is heard again as Malayalam, and one in a North Indian script as Hindi.
+OTHER_SCRIPTS: tuple[tuple[int, int, Language], ...] = (
+    (0x0B80, 0x0BFF, "ml"),  # Tamil
+    (0x0C00, 0x0C7F, "ml"),  # Telugu
+    (0x0C80, 0x0CFF, "ml"),  # Kannada
+    (0x0980, 0x09FF, "hi"),  # Bengali
+    (0x0A00, 0x0A7F, "hi"),  # Gurmukhi
+    (0x0A80, 0x0AFF, "hi"),  # Gujarati
+    (0x0B00, 0x0B7F, "hi"),  # Odia
+    (0x0600, 0x06FF, "hi"),  # Arabic script, as Urdu is written
+)
+
+logger = logging.getLogger(__name__)
 
 
 def script_language(reported: str | None, text: str) -> Language | Literal["unknown"]:
@@ -41,6 +58,40 @@ def script_language(reported: str | None, text: str) -> Language | Literal["unkn
         if native and all(low <= ord(character) <= high for character in native):
             return language
     return "unknown"
+
+
+def nearest_language(text: str) -> Language | None:
+    """The supported language to hear a transcript again in, when it came back in a script
+    FinBoy doesn't read. None when every letter is Latin, Devanagari or Malayalam."""
+    for character in text:
+        code = ord(character)
+        for low, high, language in OTHER_SCRIPTS:
+            if low <= code <= high:
+                return language
+    return None
+
+
+def heard_again(
+    first: Transcript, hint: Language | None, again: Callable[[Language], Transcript]
+) -> Transcript:
+    """One more pass, in the nearest supported language, for a transcript in another script.
+
+    A chosen language was already the only one asked for, so it isn't asked again. The second
+    transcript is kept only when it is in a script FinBoy reads. A failed retry keeps the first.
+    """
+    retry = nearest_language(first.transcript) if hint is None else None
+    if retry is None:
+        return first
+    try:
+        second = again(retry)
+    except ProviderUnavailable:
+        logger.info("speech.script_retry", extra={"outcome": "unavailable"})
+        return first
+    if second.transcript.strip() and nearest_language(second.transcript) is None:
+        logger.info("speech.script_retry", extra={"outcome": "recovered"})
+        return second
+    logger.info("speech.script_retry", extra={"outcome": "unchanged"})
+    return first
 
 
 def silent(result: providers.GroqTranscription) -> bool:
@@ -66,17 +117,11 @@ def transcribe_routed(
     )
     wav = pcm_to_wav(pcm)
     if settings.speech_transcribe_provider == "sarvam":
-        try:
-            heard = providers.sarvam_transcribe(wav, language_hint, settings)
-        except providers.PROVIDER_ERRORS:
-            # A Sarvam outage is reported, never silently retried with another provider.
-            raise ProviderUnavailable("speech_unavailable") from None
-        text = heard.transcript.strip()
-        if not text or not heard.language_code:
-            # Nothing heard: WhatsApp has no one reviewing the transcript, so never guess.
-            return Transcript(transcript="", detected_language="unknown"), "sarvam"
-        detected = script_language(heard.language_code, text)
-        return Transcript(transcript=text, detected_language=detected), "sarvam"
+        first = sarvam_transcript(wav, language_hint, settings)
+        retried = heard_again(
+            first, language_hint, lambda language: sarvam_transcript(wav, language, settings)
+        )
+        return retried, "sarvam"
     if settings.speech_transcribe_provider == "groq" and language_hint != "ml":
         try:
             result = providers.groq_transcribe(wav, language_hint, settings)
@@ -89,7 +134,24 @@ def transcribe_routed(
         if detected in {"en", "hi"}:
             return Transcript(transcript=result.text.strip(), detected_language=detected), "groq"
         # Malayalam, a misdetected language or a mismatched script: one OpenAI pass.
-    return openai_transcribe(wav, language_hint, settings), "openai"
+    first = openai_transcribe(wav, language_hint, settings)
+    retried = heard_again(
+        first, language_hint, lambda language: openai_transcribe(wav, language, settings)
+    )
+    return retried, "openai"
+
+
+def sarvam_transcript(wav: bytes, language_hint: Language | None, settings: Settings) -> Transcript:
+    try:
+        heard = providers.sarvam_transcribe(wav, language_hint, settings)
+    except providers.PROVIDER_ERRORS:
+        # A Sarvam outage is reported, never silently retried with another provider.
+        raise ProviderUnavailable("speech_unavailable") from None
+    text = heard.transcript.strip()
+    if not text or not heard.language_code:
+        # Nothing heard: WhatsApp has no one reviewing the transcript, so never guess.
+        return Transcript(transcript="", detected_language="unknown")
+    return Transcript(transcript=text, detected_language=script_language(heard.language_code, text))
 
 
 def transcribe_audio(
@@ -128,11 +190,18 @@ def openai_transcribe(wav: bytes, language_hint: Language | None, settings: Sett
         text = data.get("text")
         languages = data.get("languages", [])
         codes = {entry.get("code") for entry in languages if isinstance(entry, dict)}
-        detected = (
-            next(iter(codes)) if len(codes) == 1 and codes <= {"en", "hi", "ml"} else "unknown"
-        )
         if not isinstance(text, str) or len(text) > 2000:
             raise ProviderUnavailable("speech_unavailable")
+        # One reported language, and only when the transcript is written in its script: a Tamil-
+        # script transcript reported as Hindi got a Hindi reply on 12 December 2026.
+        reported = next(iter(codes)) if len(codes) == 1 else None
+        detected = (
+            reported
+            if isinstance(reported, str)
+            and reported in {"en", "hi", "ml"}
+            and script_language(reported, text) == reported
+            else "unknown"
+        )
         # Unknown/mixed remains unknown even with a hint; UI keeps the transcript editable.
         return Transcript(transcript=text.strip(), detected_language=detected)
     except APIError, ValueError, TypeError, KeyError:

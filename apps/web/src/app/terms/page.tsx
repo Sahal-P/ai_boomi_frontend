@@ -70,9 +70,10 @@ export default function TermsPage() {
           .
         </li>
         <li>
-          Every new household gets {TRIAL_DAYS} days of Premium free from the day it joins. When the trial
-          ends, you can continue on the Free web plan. The WhatsApp diary requires Premium after the
-          trial. Razorpay charges only after you approve AutoPay.
+          New households get {TRIAL_DAYS} days of Premium free. Direct WhatsApp signups may need to
+          set up recurring payment through Razorpay before the trial starts. The offer shows the
+          first billing date and any temporary verification debit. You can continue on the Free web
+          plan. The WhatsApp diary requires an active trial or Premium.
         </li>
         <li>
           Premium costs {PREMIUM_PRICE} a month. Each payment adds one calendar month, starting

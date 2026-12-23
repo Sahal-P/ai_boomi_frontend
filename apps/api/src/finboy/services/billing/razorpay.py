@@ -30,6 +30,7 @@ class SubscriptionState(BaseModel):
     plan_id: str = Field(pattern=PLAN_ID)
     status: str
     quantity: int
+    start_at: int | None = Field(default=None, ge=0, le=PERIOD_END)
     charge_at: int | None = Field(default=None, ge=0, le=PERIOD_END)
     expire_by: int | None = Field(default=None, ge=0, le=PERIOD_END)
 

@@ -160,6 +160,7 @@ class RazorpayEnrollment(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     first_charge_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    starts_trial: Mapped[bool] = mapped_column(Boolean, server_default=sql("false"))
     paid_invoices: Mapped[int] = mapped_column(Integer, server_default=sql("0"))
 
 

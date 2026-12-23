@@ -1,17 +1,17 @@
 "use client";
 
-import { Camera, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuestion, Mic } from "lucide-react";
+import { Camera, CircleCheck, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuestion, Mic } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { PaymentResult } from "@/components/billing/payment-result";
+import { PaymentResult, useReceipt } from "@/components/billing/payment-result";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
 import { confirmCheckout, getPayLink, type PayLink, startLinkCheckout } from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
 import { describeProblem, hasCode, type Problem } from "@/lib/messages";
-import { PAY_WORDS, payDate, type PayLanguage } from "@/lib/pay-copy";
+import { PAY_WORDS, TRIAL_OFFER_WORDS, payDate, trialChargeDate, type PayLanguage } from "@/lib/pay-copy";
 import { premiumUntil, rupees } from "@/lib/plan";
 import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
 
@@ -69,10 +69,14 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [link, setLink] = useState<PayLink | null>(null);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [openTrial, setOpenTrial] = useState<{ id: string; waitMs: number } | null>(null);
   const [useWhatsApp, setUseWhatsApp] = useState(false);
+  const [reviewDate, setReviewDate] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
+  const trialWords = TRIAL_OFFER_WORDS[language];
+  const trialOffer = link?.trial_offer;
   const expired = refused || (token === null && !payment);
 
   useEffect(() => {
@@ -92,13 +96,24 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     return () => controller.abort();
   }, [token, payment]);
 
+  // Returning from a UPI app can leave Razorpay's modal open without a browser callback.
+  // The signed webhook can verify the trial independently. A full navigation removes the modal.
+  useReceipt(openTrial?.id ?? null, () => {
+    if (openTrial) window.location.replace(`/pay?payment=${openTrial.id}`);
+  }, openTrial?.waitMs);
+
   async function pay() {
     if (!token) return;
     setBusy(true);
     setProblem(null);
+    setReviewDate(false);
     try {
       await loadRazorpay();
-      const checkout = await startLinkCheckout(token, useWhatsApp);
+      const checkout = await startLinkCheckout(token, useWhatsApp, trialOffer?.token);
+      if (trialOffer) {
+        const untilExpiry = Date.parse(trialOffer.expires_at) - Date.now();
+        setOpenTrial({ id: checkout.checkout_id, waitMs: Math.max(0, untilExpiry) + 60_000 });
+      }
       const authorization = await openRazorpay(checkout);
       if (!authorization) return;
       try {
@@ -107,8 +122,16 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         router.replace(`/pay?payment=${checkout.checkout_id}`);
       }
     } catch (error) {
-      setProblem(describeProblem(error, words.failedTitle));
+      if (hasCode(error, "trial_offer_expired")) {
+        try {
+          setLink(await getPayLink(token));
+          setReviewDate(true);
+        } catch (refreshError) {
+          setProblem(describeProblem(refreshError, words.failedTitle));
+        }
+      } else setProblem(describeProblem(error, words.failedTitle));
     } finally {
+      setOpenTrial(null);
       setBusy(false);
     }
   }
@@ -116,8 +139,67 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const plan = link?.plan ?? null;
   const until = plan ? premiumUntil(plan) : null;
   const backToChat = link?.whatsapp_number
-    ? `https://wa.me/${link.whatsapp_number}${payment ? "?text=Premium" : ""}`
+    ? `https://wa.me/${link.whatsapp_number}`
     : null;
+
+  const phoneOption = link?.can_prefill_whatsapp && (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-1 size-4 accent-amber-500"
+        checked={useWhatsApp}
+        disabled={busy}
+        onChange={(event) => setUseWhatsApp(event.target.checked)}
+      />
+      {words.prefillWhatsApp}
+    </label>
+  );
+
+  if (!payment && !expired && plan?.awaiting_trial) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-neutral-950 px-4 py-8 text-neutral-100" lang={language}>
+        <section aria-labelledby="trial-offer-title" className="w-full max-w-xl rounded-3xl border border-neutral-700 bg-neutral-900 p-5 sm:p-8">
+          <h1 id="trial-offer-title" className="text-2xl font-semibold sm:text-3xl">{trialWords.title}</h1>
+          <p className="mt-4 text-base text-neutral-200">{trialWords.lead}</p>
+          <ul className="my-6 space-y-4">
+            {trialWords.benefits.map((benefit) => (
+              <li key={benefit} className="flex items-start gap-3">
+                <CircleCheck className="mt-0.5 size-5 shrink-0 text-green-500" aria-hidden="true" />
+                {benefit}
+              </li>
+            ))}
+          </ul>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
+            {trialOffer && plan.can_pay && (
+              <>
+                <p id="trial-payment-terms" className="text-sm leading-relaxed text-neutral-200">
+                  {trialWords.verification} {trialWords.first}{" "}
+                  <strong className="text-white">{trialChargeDate(trialOffer.first_charge_at, language)} (IST)</strong>.{" "}
+                  {trialWords.cancel}
+                </p>
+                {phoneOption}
+                {reviewDate && <p role="status" className="text-sm text-amber-300">{trialWords.refreshed}</p>}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-describedby="trial-payment-terms"
+                  className="flex min-h-12 w-full items-center justify-center rounded-xl bg-yellow-400 px-4 py-3 text-center font-semibold text-neutral-950 hover:bg-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-400 disabled:opacity-70"
+                >
+                  {busy ? words.opening : trialWords.start}
+                </button>
+              </>
+            )}
+            {!trialOffer && !problem && <p role="status" className="text-sm text-neutral-200">{words.unavailable}</p>}
+            {problem && <ProblemNotice problem={problem} />}
+          </form>
+          <p className="mt-5 flex flex-wrap gap-x-3 text-xs text-neutral-200">
+            <Link href="/terms" className="underline underline-offset-2">{words.terms}</Link>
+            <Link href="/refund-policy" className="underline underline-offset-2">{words.refunds}</Link>
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="moment moment-page min-h-dvh" lang={language}>
@@ -201,18 +283,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                       : words.next(payDate(until, language))}
                   </p>
                 )}
-                {link?.can_prefill_whatsapp && (
-                  <label className="flex items-start gap-2 text-sm text-sunflower-ink">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={useWhatsApp}
-                      disabled={busy}
-                      onChange={(event) => setUseWhatsApp(event.target.checked)}
-                    />
-                    {words.prefillWhatsApp}
-                  </label>
-                )}
+                {phoneOption}
                 {problem && <ProblemNotice problem={problem} />}
                 <Button type="submit" size="lg" className="w-full" disabled={busy}>
                   {busy ? (

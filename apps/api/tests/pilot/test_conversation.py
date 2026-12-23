@@ -203,8 +203,9 @@ def test_questions_use_the_shared_assistant_in_hindi_with_voice(household, monke
     )
     monkeypatch.setattr(pilot.assistant, "answer_question", ask)
     transcribe = MagicMock(
-        # A plain "कितना खर्च हुआ?" is a total, answered from the engine (tests/pilot/test_totals.py).
-        return_value=Transcript(transcript="खाने पर कितना खर्च हुआ?", detected_language="hi")
+        # "कितना खर्च हुआ?", also for one category, is a total answered from the engine
+        # (tests/pilot/test_totals.py); asking why goes to the assistant.
+        return_value=Transcript(transcript="खाने पर इतना खर्च क्यों हुआ?", detected_language="hi")
     )
     monkeypatch.setattr(pilot.speech, "transcribe_audio", transcribe)
     assert household.say("", kind="audio") is None
@@ -277,7 +278,7 @@ def test_unclear_messages_and_missing_amounts_are_explained_not_guessed(
 
     monkeypatch.setattr(pilot.capture, "record_voice", MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("unclear")])
-    assert household.say("नमस्ते") is None and household.texts()[-1] == hindi.UNCLEAR
+    assert household.say("कल बारिश हुई") is None and household.texts()[-1] == hindi.UNCLEAR
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("spent")])
     assert household.say("दूधवाले को पैसे दिए") == "amount_unclear"
     assert household.texts()[-1] == hindi.AMOUNT_MISSING

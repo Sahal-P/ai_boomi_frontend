@@ -115,8 +115,9 @@ def test_sign_up_inside_whatsapp_in_hindi(world) -> None:
     with pg() as session:
         user = session.get(User, phone.household())
         assert user is not None and user.consented_at is not None
-    # A second "नमस्ते" is now part of the diary, not another consent card.
-    assert phone.say("नमस्ते")[0]["text"] == hindi.UNCLEAR
+    # A second "नमस्ते" is now part of the diary, not another consent card. With no entries yet
+    # it gets the how-to (docs/first-day-round/contract.md).
+    assert phone.say("नमस्ते")[0]["text"] == hindi.HOW_TO
 
 
 def test_full_then_join_keeps_only_a_place_in_line(world) -> None:

@@ -785,5 +785,65 @@
     "amount": 12000
    }
   ]
+ },
+ {
+  "id": "q-en-outing-last-7-day",
+  "text": "Outing last 7 day",
+  "kind": "question"
+ },
+ {
+  "id": "q-en-food-last-3-days",
+  "text": "food last 3 days",
+  "kind": "question"
+ },
+ {
+  "id": "q-en-groceries-past-30-days",
+  "text": "groceries past 30 days",
+  "kind": "question"
+ },
+ {
+  "id": "q-hi-pichhle-7-din",
+  "text": "पिछले 7 दिन का खर्च",
+  "kind": "question"
+ },
+ {
+  "id": "q-hinglish-pichle-7-din",
+  "text": "pichle 7 din ka kharch",
+  "kind": "question"
+ },
+ {
+  "id": "q-ml-7-divasam",
+  "text": "കഴിഞ്ഞ 7 ദിവസത്തെ ചെലവ്",
+  "kind": "question"
+ },
+ {
+  "id": "spent-en-milk-30-days",
+  "text": "milk 30 days 1800",
+  "kind": "spent",
+  "amount": 180000
+ },
+ {
+  "id": "spent-en-rent-3-months",
+  "text": "rent for 3 months 15000",
+  "kind": "spent",
+  "amount": 1500000
+ },
+ {
+  "id": "spent-hi-rent-3-mahine",
+  "text": "3 महीने का किराया 9000 दिए",
+  "kind": "spent",
+  "amount": 900000
+ },
+ {
+  "id": "spent-ml-rent-3-masam",
+  "text": "3 മാസത്തെ വാടക 9000 കൊടുത്തു",
+  "kind": "spent",
+  "amount": 900000
+ },
+ {
+  "id": "spent-en-friends-category-word",
+  "text": "Friends 22",
+  "kind": "spent",
+  "amount": 2200
  }
 ]

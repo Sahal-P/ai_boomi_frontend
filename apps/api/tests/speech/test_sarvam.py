@@ -355,3 +355,24 @@ def test_readiness_follows_the_chosen_providers(settings: Settings, sarvam: Sett
             }
         )
     )
+
+
+def test_a_tamil_script_transcript_is_heard_again_in_malayalam(
+    monkeypatch: pytest.MonkeyPatch, sarvam: Settings, wav: bytes, openai: MagicMock
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return heard("சாய் இருபத்திஞ்சு", "ta-IN")
+        return heard("ചായ ഇരുപത്തഞ്ച്", "ml-IN")
+
+    mock_http(monkeypatch, handler)
+    assert service.transcribe_routed(audio=wav, content_type="audio/wav", settings=sarvam) == (
+        Transcript(transcript="ചായ ഇരുപത്തഞ്ച്", detected_language="ml"),
+        "sarvam",
+    )
+    assert b'name="language_code"\r\n\r\nunknown\r\n' in seen[0].content
+    assert b'name="language_code"\r\n\r\nml-IN\r\n' in seen[1].content
+    assert len(seen) == 2 and not openai.called

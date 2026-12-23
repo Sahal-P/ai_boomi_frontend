@@ -85,6 +85,16 @@ def test_dues_get_their_next_date_only_when_a_day_is_said() -> None:
     assert unsaid.due_date is None, "a model-supplied day that was never said is dropped"
 
 
+@pytest.mark.parametrize("phrase", ["on 5 jan", "10 jan", None])
+def test_a_due_that_names_two_dates_asks_whichever_one_the_model_copied(
+    phrase: str | None,
+) -> None:
+    due = reading(type="due", amount_phrase="400", counterparty=None, day_phrase=phrase, due_day=5)
+    grounded = statement._ground(due, "pay 400 on 5 jan or 10 jan", TODAY)
+    assert (grounded.kind, grounded.amount_minor) == ("due", 40000)
+    assert (grounded.due_date, grounded.date_problem) == (None, "ambiguous")
+
+
 @pytest.mark.parametrize(
     ("text", "kind"),
     [
@@ -304,9 +314,10 @@ def test_several_payments_in_one_message_each_need_their_own_amount() -> None:
         ],
     )
     result = statement._ground_all(several, text, TODAY)
+    # "chai" and "auto" are category words, so they say what for, never who was paid.
     assert [(s.kind, s.amount_minor, s.counterparty, s.category) for s in result] == [
-        ("spent", 2000, "chai", "food_dining"),
-        ("spent", 5000, "auto", "transport"),
+        ("spent", 2000, None, "food_dining"),
+        ("spent", 5000, None, "transport"),
         ("spent", 12000, "lunch", "food_dining"),
     ]
     # With several items there is no whole-message fallback for an unsaid amount.
@@ -691,3 +702,55 @@ def test_a_list_with_a_due_keeps_the_models_reading() -> None:
     )
     result = statement._ground_all(mixed, "chai 20, rent due 5000 on 1st", TODAY)
     assert [(s.kind, s.amount_minor) for s in result] == [("spent", 2000), ("due", 500000)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Outing last 7 day",  # a household's question on 3 Dec 2026, once saved as ₹7
+        "food last 3 days",
+        "groceries past 30 days",
+        "पिछले 7 दिन का खर्च",
+        "pichle 7 din ka kharch",
+        "കഴിഞ്ഞ 7 ദിവസത്തെ ചെലവ്",
+    ],
+)
+def test_a_length_of_time_without_an_amount_is_a_question_read_by_code(
+    text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://test:test@127.0.0.1:1/finboy_test",
+        cors_origins=["http://localhost:3000"],
+        environment="test",
+    )
+    for reader in ("_read", "_rules"):  # neither the model nor the fallback rules are asked
+        monkeypatch.setattr(statement, reader, lambda *_args, **_kwargs: pytest.fail("read"))
+    assert statement.read_statements(text, settings, TODAY) == [Statement("question")]
+    assert statement.entry_reading(text, TODAY) is None
+
+
+def test_a_length_of_time_is_never_the_amount_the_model_copied() -> None:
+    text = "milk 30 days 1800"
+    copied_the_days = reading(amount_phrase="30", counterparty=None, category="groceries")
+    assert statement._ground(copied_the_days, text, TODAY).amount_minor == 180000
+    assert statement.entry_reading(text, TODAY) == Statement(
+        "spent", 180000, day=TODAY, category="groceries"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "said", "payee"),
+    [
+        ("Friends 22", "Friends", None),  # what for, not who: once saved as a payee "Friends"
+        ("food 50", "food", None),
+        ("राशन 300", "राशन", None),
+        ("Swiggy 300", "Swiggy", "Swiggy"),  # a business is who was paid
+        ("Ramesh 500", "Ramesh", "Ramesh"),
+    ],
+)
+def test_a_category_word_is_never_saved_as_the_payee(text: str, said: str, payee: str | None):
+    found = statement._ground(
+        reading(amount_phrase=text.split()[-1], counterparty=said), text, TODAY
+    )
+    assert found.counterparty == payee

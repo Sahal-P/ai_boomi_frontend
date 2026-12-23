@@ -45,3 +45,31 @@ launch/signup rule again. The command rejects paid households and open enrollmen
 An expired household's next diary request receives the localized checkout. Account controls
 and web access remain available. Set the scope to `all` after the handset trial has confirmed
 a real payment and resumed diary access. Set it back to `off` to restore prior chat behavior.
+
+## WhatsApp signup trial
+
+`WHATSAPP_TRIAL_SETUP_REQUIRED` defaults to `false` and controls eligibility at direct WhatsApp
+signup. Existing households, owner and pilot access, and web-origin signup keep their current
+rules. The rollout needs billing and checkout enabled. Turning off the switch stops enrolling
+new households under this rule. Stored eligibility and activated trials keep their dates and access.
+
+Eligible households use the Free plan on the web while waiting to start the trial. The chat diary
+saves their first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 2) typed or spoken entries and sends a
+Start My Free Trial button after the first. After the last, it answers anything new with that
+button until Razorpay verifies setup. `0` restores the button from the first message. See
+[Start a trial from WhatsApp](../whatsapp.md#start-a-trial-from-whatsapp). The offer shows the
+refundable ₹5 verification debit and the first ₹99 subscription debit in IST. A household-bound
+quote pins the first payment to 30 days after its two-hour checkout window closes. A changed
+date needs a new customer tap. Concurrent checkout attempts reuse the open subscription.
+
+A verified Razorpay subscription activates Premium and the diary through the disclosed first
+billing instant. Verified cancellation stops future billing and preserves that trial. Each
+household can activate one trial. Only verified ₹99 invoices enter FinBoy's payment history.
+
+For the handset test, set `WHATSAPP_TRIAL_SETUP_TESTER_HASH` privately before enabling the switch.
+Use the fresh tester's sender digest from `channel_config(settings).digest("sender", number)`,
+with the verified international WhatsApp number as digits only. Only that sender can enter the
+new signup flow while the digest is set. Check the displayed billing date, Razorpay authorization
+and webhook, restored diary access, and cancellation. Remove the tester scope after verification
+to open the flow to all new direct WhatsApp signups. The existing expiry-gate tester retains its
+current trial history.

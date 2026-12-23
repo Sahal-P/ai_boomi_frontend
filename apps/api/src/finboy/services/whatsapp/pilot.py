@@ -64,6 +64,7 @@ from finboy.services.whatsapp import (
     hindi,
     malayalam,
     missing_amount,
+    openers,
     premium,
     prompts,
     reminders,
@@ -136,6 +137,8 @@ class Conversation:
     carded: bool = False
     # This message saved an entry and its card went out (the evening check-in is offered after).
     saved: bool = False
+    # Those were the household's first saved entries (Start My Free Trial may follow them).
+    first_saved: bool = False
 
     @property
     def language(self) -> Language:
@@ -283,16 +286,35 @@ def begin(conversation: Conversation, *, welcome: bool) -> tuple[bool, str | Non
         return False, conversation.done(conversation.send(words.FULL), "signup_full")
     if conversation.self_serve:
         user = conversation.session.get(User, binding.user_id, with_for_update=True)
+        chat_signup = (
+            user is not None and user.consented_at is None and user.joined_via == "whatsapp"
+        )
         if user is None or not households.agree(conversation.session, conversation.settings, user):
             conversation.session.rollback()
             return False, conversation.done(conversation.send(words.FULL), "signup_full")
+        tester = conversation.settings.whatsapp_trial_setup_tester_hash
+        if (
+            chat_signup
+            and conversation.settings.whatsapp_trial_setup_required
+            and (tester is None or tester == binding.sender_hash)
+        ):
+            user.trial_requires_setup = True
     binding.consented_at = datetime.now(UTC)
     _note_kept(conversation)
     conversation.session.commit()
+    if (
+        conversation.self_serve
+        and (paused := premium.paused_diary_plan(conversation))
+        and paused.awaiting_trial
+    ):
+        return False, premium.show(conversation, paused=paused)
     if not welcome:
         return True, None
     welcome_text = words.WELCOME
-    if premium.diary_gate_enabled(conversation):
+    if premium.awaiting_trial(conversation) is not None:
+        # Its free entries are typed or spoken; photos wait for the trial (docs/whatsapp.md).
+        welcome_text = words.WELCOME_BEFORE_TRIAL
+    elif premium.diary_gate_enabled(conversation):
         welcome_text += "\n\n" + words.AUTOPAY_WELCOME
     sent = conversation.send(welcome_text)
     if sent:
@@ -312,7 +334,9 @@ def handle(conversation: Conversation) -> str | None:
             conversation.question.text
         ):
             premium.nudge(conversation)
-        evening.offer(conversation)
+        # Start My Free Trial follows a waiting household's first entry; the evening check-in
+        # is offered after it either way (docs/first-day-round/contract.md).
+        evening.offer(conversation, after_invitation=premium.invite(conversation))
     return error
 
 
@@ -359,7 +383,12 @@ def _handle(conversation: Conversation) -> str | None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:
             return error
+    # A household waiting to start its trial has used its free entries: the cards it has still
+    # take fixes below, while check-ups, new entries and questions get Start My Free Trial.
+    used_up = premium.entries_used_up(conversation)
     summary = cfo.asked(text)
+    if summary is not None and used_up is not None:
+        return premium.show(conversation, paused=used_up)
     if summary is not None:
         return summary(conversation)
     advising = conversation.settings.advisor_enabled
@@ -381,6 +410,15 @@ def _handle(conversation: Conversation) -> str | None:
         name = personal_categories.as_name(text)
         if name is not None and not statement.QUESTION.search(text):
             return _new_personal(conversation, picking, name)
+    if used_up is not None and fixing is None:
+        return premium.show(conversation, paused=used_up)
+    if (
+        question.kind in {"text", "audio"}
+        and fixing is None
+        and openers.opener(text)
+        and premium.entries_made(conversation) == 0
+    ):
+        return _how_to(conversation)
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
         return _ask_item(conversation, bare)
@@ -395,6 +433,8 @@ def _handle(conversation: Conversation) -> str | None:
         settled, error = _settle_fix(conversation, fixing, reading, text)
         if settled:
             return error
+        if used_up is not None:  # not the card's fix after all, so new work waits for the trial
+            return premium.show(conversation, paused=used_up)
     # "kuri 300" or "200 rs shop" only records money: save it rather than ask the advisor,
     # which can't (docs/whatsapp.md, "Missing amounts").
     entry = statement.as_entry(reading, text, today_ist())
@@ -541,6 +581,13 @@ def _learn(conversation: Conversation, reading: statement.Statement) -> None:
         conversation.note = conversation.words.MEMORY_UPDATED
 
 
+def _how_to(conversation: Conversation) -> str | None:
+    """How FinBoy works, for a household with no entries yet whose message was an opener: "ok",
+    "hi", "FinBoy", "how does this work" (docs/first-day-round/contract.md)."""
+    logger.info("diary.how_to", extra={"stage": conversation.question.kind})
+    return _say(conversation, conversation.words.HOW_TO, conversation.words.HOW_TO_SPEECH)
+
+
 def _say(conversation: Conversation, text: str, spoken: str, error: str | None = None):
     conversation.session.rollback()
     sent = conversation.send(text)
@@ -572,6 +619,10 @@ def _heard(conversation: Conversation) -> str:
         )
         if heard.detected_language in WORDS:
             conversation.heard = heard.detected_language
+        elif speech.script_language("ml", text) == "ml":
+            # No single language was reported, but only Malayalam is written: reply as to typed
+            # Malayalam. Devanagari isn't trusted this way (docs/first-day-round/contract.md).
+            conversation.heard = "ml"
     if not 1 <= len(text.strip()) <= 2000:
         raise ProviderUnavailable("invalid_audio")
     return text
@@ -847,8 +898,13 @@ def _first_saved(conversation: Conversation, *, cards: int, saved: int, length: 
     )
     if confirmed != saved:
         return ""
+    conversation.first_saved = True
     line = "\n\n" + conversation.words.FIRST_SAVED
-    if premium.can_offer(conversation) and premium.can_start(conversation):
+    if (
+        premium.awaiting_trial(conversation) is None  # Start My Free Trial follows instead
+        and premium.can_offer(conversation)
+        and premium.can_start(conversation)
+    ):
         line += "\n" + conversation.words.AUTOPAY_HINT
     # A card with buttons holds at most 1,024 characters.
     return line if length + len(line) <= 1024 else ""

@@ -22,6 +22,7 @@ class PlanView(BaseModel):
     price_minor: int
     can_pay: bool
     autopay_status: str | None
+    awaiting_trial: bool = False
 
 
 def plan_view(
@@ -44,4 +45,5 @@ def plan_view(
         price_minor=plans.PRICE_MINOR,
         can_pay=settings.billing_checkout_enabled and plan.can_pay(now),
         autopay_status=enrollment.status if enrollment else None,
+        awaiting_trial=plan.awaiting_trial,
     )

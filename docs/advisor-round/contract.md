@@ -79,7 +79,9 @@ Everything else in earlier contracts still binds.
 | `search_past_chats(query)` | Phase 2: the household's earlier chats (`history.search`) |
 | `search_knowledge(query)` | Phase 2, with `KNOWLEDGE_ENABLED`: FinBoy's money guides (`knowledge.search`) |
 
-Periods are named (`today`, `this_week`, `last_month`, `last_n_months`…) and worked out in code.
+Periods are named (`today`, `this_week`, `last_month`, `last_n_months`, `last_n_days`…) and worked
+out in code. A payee that names a category is searched as that category
+(`docs/period-questions/contract.md`).
 
 ### Memory (`services/advisor/memory.py`)
 

@@ -51,7 +51,7 @@ export default function PricingPage() {
             {PREMIUM_PRICE}
             <span className="text-base font-semibold tracking-normal"> a month</span>
           </p>
-          <p className="text-sm font-semibold">First {TRIAL_DAYS} days free. No card needed to start.</p>
+          <p className="text-sm font-semibold">First {TRIAL_DAYS} days free.</p>
           <Features items={PREMIUM_FEATURES} />
         </section>
       </div>
@@ -59,15 +59,20 @@ export default function PricingPage() {
       <h2>Your free month</h2>
       <ul>
         <li>
-          Your {TRIAL_DAYS} days of Premium start when you join FinBoy, the moment you agree to the terms.
-          Households that joined before Premium launched get their {TRIAL_DAYS} days from launch day.
+          For web signups, the trial starts when you join FinBoy. Households that joined before
+          Premium launched get their {TRIAL_DAYS} days from launch day.
+        </li>
+        <li>
+          If you join directly in WhatsApp, you may need to set up recurring payment to start
+          your trial. The offer shows your first {PREMIUM_PRICE} billing date before you continue.
+          Razorpay may debit ₹5 to verify your payment method and will automatically refund it.
         </li>
         <li>
           When the trial ends, you can keep using the Free plan on the web and access all your records.
           Continuing the WhatsApp diary requires Premium. Razorpay charges only after you approve AutoPay.
         </li>
         <li>
-          You can set up AutoPay during the trial. Your first monthly debit is due when it ends.
+          Your first monthly debit is due when your trial ends if recurring payment is set up.
         </li>
       </ul>
 
@@ -88,13 +93,13 @@ export default function PricingPage() {
       <h2>How Premium is delivered</h2>
       <p>
         Premium is an online service; nothing is shipped. It switches on as soon as Razorpay confirms
-        your payment — usually within a minute — in the web app and on WhatsApp together. If your
-        bank takes longer to confirm, Premium switches on by itself when it does.
+        your subscription payment or, for a new trial that requires setup, your recurring payment
+        setup. Premium switches on for the web and WhatsApp together.
       </p>
 
       <h2>Stopping and refunds</h2>
       <p>
-        Stop whenever you like: Premium lasts until the end of the month you paid for. Our{" "}
+        Cancel anytime. Premium lasts through the rest of your trial or the month you paid for. Our{" "}
         <Link href="/refund-policy" className="font-semibold underline underline-offset-4">
           cancellation and refund policy
         </Link>{" "}

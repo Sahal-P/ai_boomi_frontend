@@ -1,14 +1,20 @@
+import hashlib
+import hmac
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from finboy.core.errors import AccessError
 from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, RazorpayEvent, Subscription
-from finboy.services.billing import checkout, mandates, razorpay, renewals
+from finboy.db.models.core import User
+from finboy.main import create_app
+from finboy.services.billing import checkout, links, mandates, plans, razorpay, renewals, trial
 from sqlalchemy import func, select
 
 from .database import household
-from .support import PLAN
+from .support import ACCOUNT, PLAN, WEBHOOK
 
 pytestmark = pytest.mark.integration
 
@@ -18,6 +24,8 @@ class Gateway:
     invoice_rows = ()
     created = 0
     unavailable = False
+    start = None
+    expires = None
 
     def __init__(self, _settings):
         pass
@@ -34,12 +42,21 @@ class Gateway:
     def create(self, _plan, start, expires):
         assert start is None or expires <= start
         Gateway.created += 1
+        Gateway.start, Gateway.expires = start, expires
         return self.subscription("sub_test")
 
     def subscription(self, sub_id):
         if self.unavailable:
             raise razorpay.Unavailable
-        return razorpay.SubscriptionState(id=sub_id, status=self.status, plan_id=PLAN, quantity=1)
+        return razorpay.SubscriptionState(
+            id=sub_id,
+            status=self.status,
+            plan_id=PLAN,
+            quantity=1,
+            start_at=self.start,
+            expire_by=self.expires,
+            charge_at=self.start,
+        )
 
     def invoices(self, _id):
         return self.invoice_rows
@@ -66,6 +83,7 @@ def gateway(monkeypatch):
     Gateway.invoice_rows = ()
     Gateway.created = 0
     Gateway.unavailable = False
+    Gateway.start = Gateway.expires = None
     monkeypatch.setattr(razorpay, "Client", Gateway)
 
 
@@ -185,3 +203,128 @@ def test_retry_uses_fixed_grace_and_keeps_paid_coverage(world):
         mandates.turn_off(session, settings, user_id)
         assert session.get(Subscription, user_id).grace_until is None
         assert session.get(Subscription, user_id).paid_through == cutoff
+
+
+def test_whatsapp_trial_quote_and_signed_reconciliation(world):
+    settings, factory = world
+    user_id = household(factory, joined_days_ago=0)
+    other = household(factory, joined_days_ago=45)
+    with factory() as session:
+        user = session.get(User, user_id)
+        user.trial_requires_setup = True
+        session.commit()
+        link = links.token(settings, user_id, user.session_epoch, "ml")
+        other_link = links.token(settings, other, session.get(User, other).session_epoch, "en")
+    endpoint = "/api/v1/billing/link"
+    start = endpoint + "/checkout"
+    body = {"token": link, "provider": "razorpay"}
+    with TestClient(create_app(settings)) as api:
+        offered = api.post(endpoint, json={"token": link}).json()
+        assert offered["language"] == "ml" and offered["plan"]["awaiting_trial"]
+        offer = trial.TrialOffer.model_validate(offered["trial_offer"])
+        assert offer.first_charge_at == offer.expires_at + timedelta(days=30)
+        assert (offer.expires_at - datetime.now(UTC)).total_seconds() > 7190
+        assert api.post(start, json=body).json()["error"]["code"] == "trial_setup_required"
+        expired = trial.issue(settings, user_id, datetime.now(UTC) - timedelta(hours=3), None)
+        assert (
+            api.post(start, json={**body, "trial_offer": expired.token}).json()["error"]["code"]
+            == "trial_offer_expired"
+        )
+        body["trial_offer"] = offer.token
+        assert api.post(start, json={**body, "token": other_link}).status_code == 409
+        assert Gateway.created == 0
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: api.post(start, json=body), range(2)))
+        assert all(response.status_code == 200 for response in responses)
+        first, retry = [response.json() for response in responses]
+        assert first == retry and Gateway.created == 1
+        assert datetime.fromisoformat(first["first_charge_at"]) == offer.first_charge_at
+        reopened = api.post(endpoint, json={"token": link}).json()
+        assert reopened["trial_offer"]["first_charge_at"] == first["first_charge_at"]
+        receipt_data = {"payment_id": first["checkout_id"]}
+        receipt_endpoint = "/api/v1/billing/receipt"
+        assert not api.post(receipt_endpoint, json=receipt_data).json()["trial_started"]
+
+        Gateway.status = "authenticated"
+        Gateway.invoice_rows = (
+            razorpay.Invoice(
+                id="inv_verification",
+                status="paid",
+                payment_id="pay_verification",
+                currency="INR",
+                amount=500,
+                amount_paid=500,
+            ),
+        )
+        event = json.dumps(
+            {
+                "event": "subscription.authenticated",
+                "account_id": ACCOUNT,
+                "payload": {
+                    "subscription": {"entity": {"id": first["subscription_id"], "plan_id": PLAN}}
+                },
+            }
+        ).encode()
+        headers = {
+            "X-Razorpay-Signature": hmac.new(WEBHOOK.encode(), event, hashlib.sha256).hexdigest(),
+            "X-Razorpay-Event-Id": "evt_whatsapp_trial",
+        }
+        for _ in range(2):
+            assert api.post("/api/v1/razorpay/webhook", content=event, headers=headers).is_success
+        with factory() as session, Gateway(settings) as provider:
+            assert renewals.run(session, settings, provider)["failed"] == 0
+            plan = plans.plan_for(session, settings, user_id)
+            assert plan.state == "trial" and plan.trial_ends_at == offer.first_charge_at
+            assert session.scalar(select(func.count()).select_from(RazorpayEvent)) == 1
+            assert session.scalar(select(func.count()).select_from(BillingPayment)) == 0
+        assert api.post(receipt_endpoint, json=receipt_data).json()["trial_started"]
+        assert api.post(start, json=body).json()["error"]["code"] == "trial_offer_expired"
+
+        # Only the first scheduled ₹99 invoice enters payment history.
+        Gateway.status = "active"
+        billed_through = plans.add_month(offer.first_charge_at)
+        Gateway.invoice_rows += (
+            razorpay.Invoice(
+                id="inv_trialfirst",
+                status="paid",
+                payment_id="pay_trialfirst",
+                currency="INR",
+                amount=9900,
+                amount_paid=9900,
+                billing_start=int(offer.first_charge_at.timestamp()),
+                billing_end=int(billed_through.timestamp()),
+            ),
+        )
+        with factory() as session, Gateway(settings) as provider:
+            enrollment = checkout.open_enrollment(session, user_id)
+            for _ in range(2):
+                checkout.reconcile(
+                    session, provider, enrollment, offer.first_charge_at, settings=settings
+                )
+                session.commit()
+            assert (
+                plans.plan_for(session, settings, user_id, offer.first_charge_at).state == "active"
+            )
+            assert session.scalar(select(func.count()).select_from(BillingPayment)) == 1
+
+
+def test_cancelled_whatsapp_trial_keeps_coverage_and_cannot_restart(world):
+    settings, factory = world
+    user_id = household(factory, joined_days_ago=0)
+    with factory() as session, Gateway(settings) as provider:
+        user = session.get(User, user_id)
+        user.trial_requires_setup = True
+        session.commit()
+        now = datetime.now(UTC)
+        offer = trial.issue(settings, user_id, now, None)
+        enrollment = checkout.start(session, settings, user_id, via="link", trial_offer=offer.token)
+        Gateway.status = "authenticated"
+        checkout.reconcile(session, provider, enrollment, now, settings=settings)
+        session.commit()
+        mandates.turn_off(session, settings, user_id)
+        plan = plans.plan_for(session, settings, user_id)
+        assert plan.state == "trial" and plan.trial_ends_at == offer.first_charge_at
+        assert plan.renewal == "off"
+        with pytest.raises(AccessError, match="trial_offer_expired"):
+            checkout.start(session, settings, user_id, via="link", trial_offer=offer.token)

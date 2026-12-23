@@ -175,14 +175,14 @@ def test_a_household_without_an_approved_number_is_skipped(
 def test_without_a_template_a_due_follows_the_reply_once_as_its_own_card(home, monkeypatch) -> None:
     unclear(monkeypatch)
     add_due(home.session, home.user_id, 1)
-    assert home.say("नमस्ते") is None
+    assert home.say("कल बारिश हुई") is None
     assert home.texts()[0] == hindi.UNCLEAR, "the household's own reply comes first"
     (card,) = reminder_cards(home)
     assert card is home.sent[-1]
     assert card["text"].startswith("📌 याद दिलाना") and f"₹1,200 · {LABEL}" in card["text"]
     assert "📅 कल, " in card["text"]
     assert [title for _, title in card["buttons"]] == [hindi.PAID, hindi.LATER]
-    home.say("नमस्ते")
+    home.say("कल बारिश हुई")
     assert len(reminder_cards(home)) == 1, "once per due and kind"
 
 

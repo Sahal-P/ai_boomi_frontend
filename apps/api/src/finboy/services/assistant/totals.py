@@ -1,14 +1,16 @@
 """Total and balance questions, answered from the money engine with no model (docs/totals-round).
 
 "total", "ആകെ തുക", "कितना खर्च हुआ", "balance" and "ബാക്കി" are what households ask most. A message
-counts only when each of its words is a total or balance phrase, a period or a filler word, and it
-states no amount ("total 500" stays a diary entry). A category, a payee or anything else leaves the
-question to the advisor. WhatsApp (whatsapp/cfo.py) and Ask (service.py) share this reading and
-these figures, which come from the same engine as Reports.
+counts only when each of its words is a total or balance phrase, a period, one spending category
+("Friends total", "total Friend today", "outing last 7 days", "खाने का कुल खर्च") or a filler word,
+and it states no amount ("total 500" stays a diary entry). A payee, a business ("swiggy total"),
+two categories, money coming in or anything else leaves the question to the advisor
+(docs/period-questions/contract.md). WhatsApp (whatsapp/cfo.py) and Ask (service.py) share this
+reading and these figures, which come from the same engine as Reports.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal, Protocol
 from uuid import UUID
@@ -27,11 +29,13 @@ from finboy.services.assistant.language import (
 )
 from finboy.services.assistant.models import AssistantAnswer, AssistantFact, ResolvedPeriod
 from finboy.services.assistant.templates import CATEGORY_NAMES, render
+from finboy.services.ingestion import durations
 from finboy.services.ingestion.hindi_numbers import find_amounts
 from finboy.services.money import budgets
 from finboy.services.money.budgets import BudgetStatus, MonthPlan
 from finboy.services.money.engine import MoneySummary, PeriodSpec, money_summary
 from finboy.services.ux.state import data_version
+from finboy.services.whatsapp import categories
 
 Kind = Literal["total", "balance"]
 MAX_WORDS = 12
@@ -170,6 +174,7 @@ BALANCE = (
     "balance ethra",
 )
 PERIOD = (
+    *periods.PAST_WEEK,
     *periods.TODAY,
     *periods.YESTERDAY,
     *periods.THIS_WEEK,
@@ -183,8 +188,8 @@ PERIOD = (
 FILLER_WORDS = (
     "my me i we our the it so far till until now up to is was are what whats what's how much",
     "tell show please pls plz of for in since from spending spent money all overall whole full",
-    "do have hi hey ok okay finboy sir bro",
-    "मेरा मेरे मेरी हमारा अब तक का की के है हैं हुआ हुए था क्या जी बताओ बताइए बताइये बता दो",
+    "do have hi hey ok okay finboy sir bro on and & with par expense",
+    "मेरा मेरे मेरी हमारा अब तक का की के है हैं हुआ हुए था क्या जी बताओ बताइए बताइये बता दो पर और",
     "दिखाओ कितना कितने कितनी पैसा पैसे खर्च खर्चा में से तो भाई",
     "mera meri mere ab tak ka ki ke hai hua kya ji batao bataiye bata dikhao kitna kitne",
     "paisa paise kharch kharcha mein se bhai yaar",
@@ -194,7 +199,29 @@ FILLER_WORDS = (
     "chelavu chilavu chelavayi thuka",
 )
 FILLER = frozenset(word for line in FILLER_WORDS for word in line.split())
+# Fillers that ask what went out: with a length of time they ask for a total ("spent last 7 days",
+# "पिछले 7 दिन का खर्च").
+SPENDING = frozenset(
+    [
+        "spent",
+        "spending",
+        "expense",
+        "expenses",
+        "खर्च",
+        "खर्चा",
+        "kharch",
+        "kharcha",
+        "ചെലവ്",
+        "ചിലവ്",
+        "chelavu",
+        "chilavu",
+    ]
+)
 WORD = re.compile(r"[^\s?？!¡.,।॥:;\"“”()\[\]{}…]+")
+# The most words a category name has ("money to or from family").
+CATEGORY_WORDS = 5
+# Category words that are also everyday words in a question: Hindi बस is "bus" and "just".
+NOT_CATEGORIES = frozenset({"बस", "bas"})
 
 
 def _phrases() -> dict[tuple[str, ...], str]:
@@ -214,15 +241,28 @@ class TotalAsk:
     kind: Kind
     # None asks for today, this week and this month together; otherwise the period named.
     period: PeriodSpec | None = None
+    # One spending category ("friends"), or None for all spending.
+    category: str | None = None
+
+
+def _category_at(words: list[str], index: int) -> tuple[str, int] | None:
+    """The category named from words[index], with how many words name it, longest first."""
+    for size in range(min(CATEGORY_WORDS, len(words) - index), 0, -1):
+        phrase = " ".join(words[index : index + size])
+        found = None if phrase in NOT_CATEGORIES else categories.asked(phrase)
+        if found is not None:
+            return found, size
+    return None
 
 
 def asked(text: str, today: date) -> TotalAsk | None:
     """The total or balance question a whole message asks, if it is one."""
     plain = periods.strip_dates(periods.normalized(text))
-    words = WORD.findall(plain)
+    words = [word.removesuffix("'s").removesuffix("’s") for word in WORD.findall(plain)]
     if not words or len(words) > MAX_WORDS or find_amounts(plain):
         return None
     kinds: set[str] = set()
+    named: set[str] = set()
     index = 0
     while index < len(words):
         for size in range(min(LONGEST, len(words) - index), 0, -1):
@@ -232,15 +272,32 @@ def asked(text: str, today: date) -> TotalAsk | None:
                 index += size
                 break
         else:
-            if words[index] not in FILLER:
+            category = _category_at(words, index)
+            if category is not None:
+                named.add(category[0])
+                index += category[1]
+            elif words[index] in FILLER:
+                index += 1
+            else:
                 return None
-            index += 1
-    if not kinds & {"total", "balance"}:
-        return None
+    if len(named) > 1 or named & budgets.INCOME or (named and "balance" in kinds):
+        return None  # two categories, money in, or a category's budget: the advisor's
     read = periods.read_period(text, today)
     if read.problem is not None:
         return None  # a future or unclear period: the advisor asks about it
-    return TotalAsk("balance" if "balance" in kinds else "total", read.period)
+    category = next(iter(named), None)
+    if not kinds & {"total", "balance"}:
+        # "outing last 7 days", "food this week", "pichle 7 din ka kharch": a category with a
+        # period like today or the past 7 days, or a spending word with a length of time, asks for
+        # that total. A category alone may be an entry missing its amount, and a month on its own
+        # ("जनवरी का खर्च" in December) may mean the coming one: those stay with the advisor.
+        lengths = bool(durations.spans(text))
+        relative = "period" in kinds or lengths
+        if read.period is None or not (
+            (category and relative) or (lengths and SPENDING.intersection(words))
+        ):
+            return None
+    return TotalAsk("balance" if "balance" in kinds else "total", read.period, category)
 
 
 def this_month(period: PeriodSpec | None) -> bool:
@@ -337,6 +394,38 @@ def span(source: Figures, period: PeriodSpec) -> Span:
     )
 
 
+@dataclass(frozen=True)
+class CategoryPart:
+    """One spending category's money out: in the period named, or this month together with today
+    and Monday to today when none is named."""
+
+    category: str
+    start: date
+    end: date
+    spent_minor: int
+    count: int
+    today_minor: int = 0
+    week_minor: int = 0
+
+
+def category_part(
+    source: Figures, category: str, period: PeriodSpec | None, today: date
+) -> CategoryPart:
+    def out(spec: PeriodSpec) -> tuple[MoneySummary, int, int]:
+        summary = source.money_summary(spec)
+        found = next((item for item in summary.categories if item.category == category), None)
+        return summary, found.amount_minor if found else 0, found.transaction_count if found else 0
+
+    summary, spent, count = out(period or PeriodSpec())
+    part = CategoryPart(category, summary.period_start, summary.period_end, spent, count)
+    if period is not None:
+        return part
+    monday = today - timedelta(days=today.weekday())
+    _, day, _ = out(PeriodSpec(kind="range", start_date=today, end_date=today))
+    _, week, _ = out(PeriodSpec(kind="range", start_date=monday, end_date=today))
+    return replace(part, today_minor=day, week_minor=week)
+
+
 def left(source: Figures, period: PeriodSpec | None) -> Left:
     if this_month(period):
         plan = source.month_plan(PeriodSpec())
@@ -373,7 +462,21 @@ def answer(
     top: list[tuple[str, int]] = []
     top_key = "totals_top_span"
     suffix = True
-    if question.kind == "total" and question.period is None:
+    if question.category is not None:
+        part = category_part(source, question.category, question.period, today)
+        intent, start, end = "total_query", part.start, part.end
+        if question.period is None:
+            key, suffix = "totals_category", False
+            values = {"today": part.today_minor, "week": part.week_minor, "month": part.spent_minor}
+            facts = [
+                ("spent_today", part.today_minor),
+                ("spent_this_week", part.week_minor),
+                ("spent_this_month", part.spent_minor),
+            ]
+        else:
+            key, values = "totals_category_span", {"spent": part.spent_minor}
+            facts = [("confirmed_outflows_minor", part.spent_minor)]
+    elif question.kind == "total" and question.period is None:
         found = overview(source, today)
         intent, key, top, top_key, suffix = "total_query", "totals", found.top, "totals_top", False
         start, end = today.replace(day=1), today
@@ -430,8 +533,8 @@ def answer(
                 ("tracked_income_minor", rest.income_minor),
                 ("confirmed_outflows_minor", rest.spent_minor),
             ]
-    display = render(key, style, language, values=values)
-    speech = render(key, style, language, values=values, speech=True)
+    display = render(key, style, language, values=values, category=question.category)
+    speech = render(key, style, language, values=values, category=question.category, speech=True)
     if suffix:
         display += f" ({start.isoformat()} – {end.isoformat()})"
     if top:

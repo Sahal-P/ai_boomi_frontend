@@ -47,14 +47,24 @@ def advised(household, monkeypatch) -> list[dict]:
 def test_a_question_goes_to_the_advisor_even_on_the_free_plan(household, advised, monkeypatch):
     household.self_serve = True
     monkeypatch.setattr(pilot.premium, "allowed", lambda _conversation: False)
-    assert household.say("How much did I spend on food this week?") is None
+    assert household.say("Why did food cost so much this week?") is None
     assert advised[0]["channel"] == "whatsapp" and advised[0]["display_style"] == "hi"
     assert household.texts() == ["इस हफ़्ते खाने पर ₹420 खर्च हुए।\n\n" + hindi.MEMORY_UPDATED]
 
 
-def test_everyday_chat_reaches_the_advisor_instead_of_i_didnt_understand(household, advised):
+def test_everyday_chat_reaches_the_advisor_instead_of_i_didnt_understand(
+    household, advised, monkeypatch
+):
+    monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 3)
     household.say("namaste")
     assert len(advised) == 1 and hindi.UNCLEAR not in household.texts()
+
+
+@pytest.mark.parametrize("said", ["namaste", "ok", "ये क्या है?"])
+def test_someone_with_no_entries_yet_hears_how_finboy_works(household, advised, said):
+    # docs/first-day-round/contract.md: no model call, no "what would you like help with?"
+    assert household.say(said) is None
+    assert advised == [] and household.texts() == [hindi.HOW_TO]
 
 
 def test_memory_off_and_forget_everything_work_without_the_model(household, advised):
@@ -73,7 +83,7 @@ def test_memory_off_and_forget_everything_work_without_the_model(household, advi
 def test_with_the_advisor_off_nothing_changes(household, monkeypatch):
     called = []
     monkeypatch.setattr(pilot.advisor, "advise", lambda *_a, **_k: called.append(1))
-    household.say("namaste")
+    household.say("कल बारिश हुई")  # not an entry or an opener (openers.py)
     household.say("memory off")
     assert called == [] and hindi.UNCLEAR in household.texts()
 

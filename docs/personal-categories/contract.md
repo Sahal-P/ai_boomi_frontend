@@ -7,7 +7,7 @@ and customisable, but simple, instead of fixed. The human chose:
 - **six refinements on 2 December:** protect the 10-row list, state the fallback group, a better
   group list, an Indian-chat stoplist, a way out at the cap on WhatsApp, and local spellings.
 
-It is migration `0028_personal_categories`. `PERSONAL_CATEGORIES_ENABLED` stays false, so WhatsApp
+It is migration `0029_personal_categories`. `PERSONAL_CATEGORIES_ENABLED` stays false, so WhatsApp
 and the web behave as before, until the human releases it.
 
 ## Why
@@ -119,7 +119,7 @@ its group:
   `tests/accounts/test_entries_postgres.py`): decisions and undo, a name removed before undo, the
   API's rename, regroup and remove, the unique and capped names, erasure, quick add keeping the
   payee's name, and an Ask change and its Undo (`tests/advisor/test_changes_postgres.py`).
-- `0028` up, down and up again, and `alembic check` with no drift.
+- `0029` up, down and up again, and `alembic check` with no drift.
 - Web (`src/lib/category-choice.test.ts`): the select's value, the correction it sends, its
   options, the row text, the rename rule and the API module.
 

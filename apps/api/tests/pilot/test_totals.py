@@ -7,8 +7,9 @@ from finboy.core.clock import today_ist
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.money import Budget
 from finboy.services.money.engine import PeriodSpec, money_summary
-from finboy.services.whatsapp import cfo, english, pilot
+from finboy.services.whatsapp import cfo, english, hindi, malayalam, pilot
 from finboy.services.whatsapp.statement import Statement
+from sqlalchemy import select
 
 from .conftest import Household
 
@@ -117,3 +118,68 @@ def test_a_total_with_an_amount_is_still_an_entry(household, monkeypatch) -> Non
     household.say("total 500")
     assert reader.called
     assert cfo.asked("total 500") is None and cfo.asked("total") is not None
+
+
+def spent_on_friends(home: Household, amount: int, payee: str, *, days_ago: int = 0) -> None:
+    row = home.session.get(Transaction, home.record(amount=amount))
+    row.status, row.category, row.merchant = "confirmed", "friends", payee
+    row.occurred_at -= timedelta(days=days_ago)
+    home.session.commit()
+
+
+def test_a_category_total_counts_every_payment_in_it_whatever_its_payee(
+    household, monkeypatch
+) -> None:
+    """3 Dec 2026: "total Friend today" got ₹22, the payments to a payee named "Friends", when the
+    household's Friends & outings came to ₹59 that day (docs/period-questions/contract.md)."""
+    no_reader(monkeypatch)
+    replies_in(household, "en")
+    spent_on_friends(household, 3700, "Unknown")
+    spent_on_friends(household, 2200, "Friends")
+    confirm(household, amount=3000)  # groceries are not Friends & outings
+    assert household.say("total Friend today") is None
+    day = today_ist()
+    assert household.texts()[-1].splitlines() == [
+        f"🏷️ Friends & outings · {day.day} {english.MONTHS[day.month - 1]}",
+        "💸 ₹59 · 2 entries",
+    ]
+
+
+def test_a_category_total_without_a_period_shows_today_this_week_and_this_month(
+    household, monkeypatch
+) -> None:
+    no_reader(monkeypatch)
+    replies_in(household, "en")
+    spent_on_friends(household, 3700, "Unknown")
+    assert household.say("Friends total expenses") is None
+    assert household.texts()[-1].splitlines() == [
+        "🏷️ Friends & outings",
+        "💸 Today ₹37 · This week ₹37 · This month ₹37",
+    ]
+    replies_in(household, "hi")
+    household.say("दोस्त पर कितना खर्च हुआ")
+    assert household.texts()[-1].splitlines()[0] == f"🏷️ {hindi.label('friends')}"
+    replies_in(household, "ml")
+    household.say("സുഹൃത്ത് ആകെ എത്ര")
+    assert household.texts()[-1].splitlines()[0] == f"🏷️ {malayalam.label('friends')}"
+
+
+def test_outing_last_7_day_is_a_total_and_never_a_7_rupee_entry(household, monkeypatch) -> None:
+    """3 Dec 2026: "Outing last 7 day" was saved as ₹7 spent on Friends & outings."""
+    no_reader(monkeypatch)
+    replies_in(household, "en")
+    spent_on_friends(household, 4100, "Unknown", days_ago=6)
+    spent_on_friends(household, 9900, "Unknown", days_ago=7)  # a day before the 7 days
+    assert household.say("Outing last 7 day") is None
+    day = today_ist()
+    start = day - timedelta(days=6)
+    months = english.MONTHS
+    assert household.texts()[-1].splitlines() == [
+        f"🏷️ Friends & outings · {start.day} {months[start.month - 1]} – "
+        f"{day.day} {months[day.month - 1]}",
+        "💸 ₹41 · 1 entry",
+    ]
+    assert (
+        household.session.scalars(select(Transaction).where(Transaction.amount_minor == 700)).all()
+        == []
+    )

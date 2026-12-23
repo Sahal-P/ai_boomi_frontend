@@ -10,8 +10,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0028_personal_categories"
-down_revision = "0027_trial_end_override"
+revision = "0029_personal_categories"
+down_revision = "0028_whatsapp_trial_activation"
 branch_labels = None
 depends_on = None
 

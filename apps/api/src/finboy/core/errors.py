@@ -53,6 +53,8 @@ class AccessError(Exception):
         ),
         "billing_confirmation_invalid": (400, "Payment confirmation could not be verified."),
         "autopay_cancel_first": (409, "Turn off AutoPay before granting more Premium time."),
+        "trial_setup_required": (409, "Open your WhatsApp trial offer to start Premium."),
+        "trial_offer_expired": (409, "This trial offer expired. Review the updated payment date."),
         "billing_unavailable": (503, "Payments aren't available right now. Please try again soon."),
         "account_suspended": (403, "This household is paused. Contact FinBoy support."),
         "admin_required": (401, "Please sign in to the admin panel."),

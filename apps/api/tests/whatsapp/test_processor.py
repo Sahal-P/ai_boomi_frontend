@@ -307,3 +307,103 @@ def test_pdf_signals_typing_before_import(
     monkeypatch.setattr(processor.documents, "import_document", import_document)
     processor.process_question(factory, wa_settings, config, receipt.id, question, typing_loop=loop)
     send.assert_called_once()
+
+
+def synthetic(number: int) -> InboundQuestion:
+    return InboundQuestion(
+        f"wamid.synthetic{number}",
+        "919000000001",
+        datetime.now(UTC),
+        "text",
+        text="synthetic question",
+    )
+
+
+def test_a_households_messages_are_answered_one_at_a_time(
+    monkeypatch: pytest.MonkeyPatch, config: ChannelConfig, wa_settings: Settings
+) -> None:
+    """docs/first-day-round/contract.md: on 13 December 2026 a second message sent while the
+    first was being read ran at the same time, failed and went unanswered."""
+    import threading
+    import time
+
+    from finboy.services.whatsapp import turns
+
+    factory, receipt, _, _, _send, ask, *_ = harness(monkeypatch)
+    later = WhatsAppReceipt(id=uuid4(), binding_id=receipt.binding_id, state="processing")
+    claimed = {receipt.id: receipt, later.id: later}
+    monkeypatch.setattr(
+        processor.receipts, "claim", lambda _session, receipt_id: claimed[receipt_id]
+    )
+    answer, running, most = ask.return_value, [0], [0]
+    first_in, release, guard = threading.Event(), threading.Event(), threading.Lock()
+
+    def slow_answer(*_args, **_kwargs):
+        with guard:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        first_in.set()
+        release.wait(5)
+        with guard:
+            running[0] -= 1
+        return answer
+
+    ask.side_effect = slow_answer
+    first = threading.Thread(
+        target=processor.process_question,
+        args=(factory, wa_settings, config, receipt.id, synthetic(1)),
+    )
+    first.start()
+    assert first_in.wait(5)
+    second = threading.Thread(
+        target=processor.process_question,
+        args=(factory, wa_settings, config, later.id, synthetic(2)),
+    )
+    second.start()
+    deadline = time.monotonic() + 5
+    while turns.waiting(receipt.binding_id) < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert turns.waiting(receipt.binding_id) == 2 and ask.call_count == 1
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert ask.call_count == 2 and most[0] == 1
+    assert turns.waiting(receipt.binding_id) == 0
+
+
+def test_a_message_that_fails_before_any_reply_hears_please_send_it_again(
+    monkeypatch: pytest.MonkeyPatch,
+    config: ChannelConfig,
+    wa_settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from finboy.services.whatsapp import english
+
+    factory, receipt, binding, _, send, ask, _, _, finish = harness(monkeypatch)
+    session = factory.return_value.__enter__.return_value
+    session.get.side_effect = lambda model, _key, **_kw: (
+        receipt if model is WhatsAppReceipt else binding
+    )
+    session.scalar.return_value = None  # nothing went out for this message
+    ask.side_effect = RuntimeError("sensitive financial answer private-token")
+    processor.process_question(factory, wa_settings, config, receipt.id, synthetic(1))
+    assert send.call_count == 1 and send.call_args.kwargs == {"text": english.UNAVAILABLE}
+    assert finish.call_args.kwargs == {"error": "processing_failed"}
+    assert any(
+        getattr(record, "error_type", None) == "RuntimeError" for record in caplog.records
+    ), "the failure is logged with its type, never its message"
+    assert "sensitive" not in caplog.text and "private" not in caplog.text
+
+
+def test_a_message_that_fails_after_its_reply_hears_nothing_more(
+    monkeypatch: pytest.MonkeyPatch, config: ChannelConfig, wa_settings: Settings
+) -> None:
+    factory, receipt, binding, _, send, ask, *_ = harness(monkeypatch)
+    session = factory.return_value.__enter__.return_value
+    session.get.side_effect = lambda model, _key, **_kw: (
+        receipt if model is WhatsAppReceipt else binding
+    )
+    session.scalar.return_value = uuid4()  # a reply already went out for this message
+    ask.side_effect = RuntimeError("synthetic failure")
+    processor.process_question(factory, wa_settings, config, receipt.id, synthetic(1))
+    assert not send.called
