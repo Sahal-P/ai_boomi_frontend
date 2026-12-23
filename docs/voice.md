@@ -307,6 +307,18 @@ The human chose Sarvam for speech-to-text in all three languages, and for Malaya
 replies ([contract](malayalam-round/contract.md)). The code defaults are `openai` transcription
 and, since 20 November 2026, no Malayalam speech (`MALAYALAM_TTS_PROVIDER=off`).
 
+**Production since 14 December 2026:** Sarvam transcribes WhatsApp voice notes. Malayalam spoken
+replies stay off. The human released it after a side-by-side check of the 97 kept voice notes from
+30 November to 14 December, run through production's own speech code and diary reader:
+- Sarvam turned 72 into entries, against 60 for GPT.
+- Of the 24 notes where the two disagreed, Sarvam was right on 19, GPT on 4, and 1 was unclear.
+- Sarvam averaged 0.5 s per note, against 1.7 s.
+- Sarvam writes amounts as digits. One "₹2000 in my hand" was read as income.
+- Before that check, training was turned off and "No retention" set in Sarvam's dashboard.
+
+To roll back, remove the three Sarvam speech lines from `/etc/finboy/production.env`, then restart
+`finboy.service`.
+
 **Settings** (backend only):
 - `SPEECH_TRANSCRIBE_PROVIDER=sarvam`, `SARVAM_API_KEY`, `SARVAM_STT_MODEL=saaras:v3`;
 - `MALAYALAM_TTS_PROVIDER=sarvam`, `SARVAM_TTS_MODEL=bulbul:v3`, `SARVAM_TTS_SPEAKER_ML`;

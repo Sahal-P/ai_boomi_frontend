@@ -280,7 +280,8 @@ transferred privately from the operator's secrets file to `/etc/finboy/productio
 No other production credential or setting changes. Never copy it to Vercel or Git.
 
 Deploying the capability does not activate unverified providers. Production speech
-remains `openai` and WhatsApp remains disabled. Future Groq activation requires a
+remains `openai` and WhatsApp remains disabled (both since changed: speech is Sarvam from
+14 December 2026, see [voice](voice.md#sarvam-ai-malayalam-voice-round-28-october-2026)). Future Groq activation requires a
 verified `GROQ_API_KEY`, `GROQ_TRANSCRIBE_MODEL=whisper-large-v3-turbo` and
 `SPEECH_TRANSCRIBE_PROVIDER=groq`. Screenshot activation additionally requires a verified
 `OPENAI_VISION_MODEL` and separately authorized WhatsApp acceptance. No such live

@@ -112,7 +112,7 @@ supersedes the earlier production-disabled statements only for the existing Meta
 app and existing private sender allowlist. Preserve household access, consent/STOP
 state, stable encryption/session keys and all other host applications. No public
 signup, new recipient, business phone, app, billing setup or unsolicited send.
-Production speech remains OpenAI; screenshot reading uses capability-verified
+Production speech remains OpenAI (Sarvam since 14 December 2026, see docs/voice.md); screenshot reading uses capability-verified
 `gpt-6-luna` and every screenshot-only event still requires review. Record actual
 Meta delivery/read status separately from human voice/screenshot acceptance.
 
