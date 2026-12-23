@@ -173,6 +173,15 @@ def named(text: str) -> Category | None:
     return max(found)[1] if found else None
 
 
+def item_word(text: str, category: Category) -> str | None:
+    """The message's own everyday word for what was bought ("tea"), used only to ask its amount."""
+    padded = _words(text)
+    if generic(text) is not None:
+        return padded.strip()
+    found = [name for name in SYNONYMS.get(category, ()) if _words(name) in padded]
+    return found[0] if len(found) == 1 else None
+
+
 # Synonyms that are also businesses: "Swiggy 300" says who was paid, and "swiggy total" asks about
 # that payee, so these are never read as a bare category word.
 BRANDS = frozenset({"swiggy", "zomato", "uber", "ola", "amazon", "flipkart", "netflix"})

@@ -203,7 +203,7 @@ def test_a_voice_note_without_its_amount_is_finished_by_the_next_reply(kerala, m
 
     monkeypatch.setattr(pilot.capture, "record_voice", record_voice)
     assert kerala.say("", kind="audio") == "amount_unclear"
-    assert kerala.texts()[-1] == malayalam.AMOUNT_MISSING
+    assert kerala.texts()[-1] == malayalam.NAMED_AMOUNT.format(item="OpenAI")
     assert kerala.say("700") is None
     assert read == ["ഓപ്പൺ എഐ ക്രെഡിറ്റ്സ്."]  # the answer itself never went to a model
     assert recorded["line"].startswith("Rs. 700.00 paid to OpenAI on ")

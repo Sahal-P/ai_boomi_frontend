@@ -225,6 +225,23 @@ class Conversation:
     def done(self, sent: bool, error: str | None = None) -> str | None:
         return error or (None if sent else "provider_unavailable")
 
+    def ask_for_amount(self, item: str | None = None, *, unclear: bool = False) -> str | None:
+        """ "How much for tea?" when the item is known and safe to repeat (no digits, nothing
+        the kept messages would mask), else "How many rupees?"."""
+        words = self.words
+        item = " ".join((item or "").split())[:60]
+        if item and not any(char.isdigit() for char in item) and store.clean(item) == item:
+            text = words.NAMED_AMOUNT.format(item=item)
+            spoken = words.NAMED_AMOUNT_SPEECH.format(item=item)
+            if unclear:
+                text = f"{words.AMOUNT_UNCLEAR_PREFIX} {text}"
+        else:
+            text = words.AMOUNT_UNCLEAR if unclear else words.AMOUNT_MISSING
+            spoken = words.AMOUNT_MISSING_SPEECH
+        if unclear:
+            spoken = f"{words.AMOUNT_UNCLEAR_PREFIX} {spoken}"
+        return _say(self, text, spoken, "amount_unclear")
+
 
 # A first "Hi FinBoy" (the website's prefilled send) is a greeting, not an expense.
 _GREETINGS = frozenset(
@@ -359,6 +376,8 @@ def _handle(conversation: Conversation) -> str | None:
     question, binding = conversation.question, conversation.binding
     # Only the very next message can answer "how many rupees?" or "which date?".
     waiting = missing_amount.take(binding.id)
+    if waiting is not None and question.kind in {"button", "image"}:
+        missing_amount.abandoned(waiting, "replaced")
     if question.kind == "button":
         return tap(conversation)
     if binding.consented_at is None:
@@ -383,6 +402,7 @@ def _handle(conversation: Conversation) -> str | None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:
             return error
+        missing_amount.abandoned(waiting, "replaced")
     # A household waiting to start its trial has used its free entries: the cards it has still
     # take fixes below, while check-ups, new entries and questions get Start My Free Trial.
     used_up = premium.entries_used_up(conversation)
@@ -459,12 +479,12 @@ def _handle(conversation: Conversation) -> str | None:
     if reading.amount_minor is None:
         # The reply is usually just the amount; the entry waits for it (its fact is learned).
         missing_amount.hold(binding.id, replace(reading, remember=None))
-        return _say(
-            conversation,
-            conversation.words.AMOUNT_MISSING,
-            conversation.words.AMOUNT_MISSING_SPEECH,
-            "amount_unclear",
-        )
+        item = reading.label or reading.counterparty
+        if not item and reading.kind in {"spent", "received"}:
+            item = categories.item_word(text, reading.category)
+        if not item and reading.category != "other":
+            item = conversation.words.CATEGORY.get(reading.category)
+        return conversation.ask_for_amount(item)
     return _save(conversation, readings)
 
 
@@ -2360,9 +2380,10 @@ def _settle_fix(
             return True, _fix_due(conversation, due, label=" ".join(text.split()))
         session.rollback()
         if row is not None and row.status == "confirmed":
-            return True, conversation.done(
-                conversation.send(words.AMOUNT_UNCLEAR), "amount_unclear"
+            item = _payee(row.merchant) or (
+                words.CATEGORY.get(row.category) if row.category != "other" else None
             )
+            return True, conversation.ask_for_amount(item, unclear=True)
         return True, _unclear_fix(conversation)
     if (
         reading.kind == "due"

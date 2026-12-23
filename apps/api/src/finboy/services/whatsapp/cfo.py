@@ -256,8 +256,8 @@ def set_budget(conversation: Conversation, reading: Statement) -> str | None:
     try:
         budgets.set_budget(session, binding.user_id, category, reading.amount_minor or None)
     except ValueError:
-        session.rollback()
-        return conversation.done(conversation.send(words.AMOUNT_UNCLEAR), "amount_unclear")
+        item = words.CATEGORY.get(category) if category != "total" else None
+        return conversation.ask_for_amount(item, unclear=True)
     status = next(
         (
             item
@@ -278,8 +278,7 @@ def set_goal(conversation: Conversation, reading: Statement) -> str | None:
     try:
         budgets.set_goal(session, binding.user_id, reading.amount_minor or None)
     except ValueError:
-        session.rollback()
-        return conversation.done(conversation.send(words.AMOUNT_UNCLEAR), "amount_unclear")
+        return conversation.ask_for_amount(unclear=True)
     plan = budgets.month_plan(session, binding.user_id)
     session.commit()
     if plan.goal_minor is None:
