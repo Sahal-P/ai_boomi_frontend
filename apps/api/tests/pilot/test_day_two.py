@@ -14,7 +14,15 @@ from finboy.db.models.advisor import AdvisorMessage, AdvisorThread
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.whatsapp import WhatsAppPrompt
 from finboy.services.ingestion.hindi_numbers import only_amount
-from finboy.services.whatsapp import english, hindi, malayalam, pilot, premium, replies
+from finboy.services.whatsapp import (
+    english,
+    hindi,
+    malayalam,
+    pilot,
+    premium,
+    prompts,
+    replies,
+)
 
 from .test_money_manager import captured, said, spent
 
@@ -161,6 +169,20 @@ def ask_said(household, text: str, *, ago: timedelta = timedelta(minutes=2)) -> 
         )
     )
     household.session.commit()
+
+
+def test_yes_goes_to_ask_when_it_spoke_after_finboys_own_question(household, monkeypatch) -> None:
+    with_entry(household, monkeypatch)
+    prompts.open_prompt(household.session, household.binding, "evening_opt_in")
+    household.session.commit()
+    ask_said(household, "Shall I set a food budget of ₹5,000?", ago=timedelta(seconds=-1))
+    asked: list[str] = []
+    monkeypatch.setattr(
+        pilot.statement, "read_statements", lambda *_args: [pilot.statement.Statement("unclear")]
+    )
+    monkeypatch.setattr(pilot, "_advise", lambda _conversation, text: asked.append(text))
+    household.say("yes")
+    assert asked == ["yes"] and household.binding.evening_opt_in_at is None
 
 
 def test_yes_answers_what_ask_just_asked(household, monkeypatch) -> None:

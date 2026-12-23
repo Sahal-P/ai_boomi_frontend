@@ -478,7 +478,7 @@ def _first_message(session: Session, binding: WhatsAppBinding, today: date) -> M
     return Message(
         "first",
         words.first_evening(total, count) if total else words.FIRST_EVENING_ASK,
-        "evening_opt_in",
+        "first_evening",
         (
             ("addnow", words.EVENING_ADD),
             ("evening", words.EVENING_DAILY),

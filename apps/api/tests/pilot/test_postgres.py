@@ -560,8 +560,9 @@ def test_clear_today_takes_the_days_entries_out_and_puts_them_back(
     before[2000] = "confirmed"
     assert stale["text"] == hindi.CLEAR_CHANGED and statuses() == before
 
-    (card,) = phone.say("आज की एंट्री हटाओ")
-    (removed,) = phone.tap([card], "clearday")
+    # Typing yes to the card is the same as tapping it.
+    assert phone.say("आज की एंट्री हटाओ")
+    (removed,) = phone.say("हाँ")
     assert removed["text"] == hindi.removed_many(3, 6_007_000)
     out = dict.fromkeys(before, "rejected") | {77700: "confirmed"}
     assert statuses() == out

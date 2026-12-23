@@ -109,6 +109,22 @@ def _only(found: list[str], kinds: frozenset[str]) -> bool:
     )
 
 
+# What people type to "Anything else today?" when there isn't.
+NOTHING = frozenset(
+    {"nothing", "nothing today", "nothing else", "none", "no more", "not now", "not today"}
+    | {"illa", "onnumilla", "onnum illa", "ഇല്ല", "ഒന്നുമില്ല", "ഒന്നും ഇല്ല", "ഇന്ന് ഒന്നുമില്ല"}
+    | {"kuch nahi", "kuch nahin", "aaj kuch nahi", "कुछ नहीं", "कुछ नही", "आज कुछ नहीं"}
+)
+
+
+def yes_or_no(text: str, today: date) -> Literal["yes", "no"] | None:
+    """A whole message that only says yes or no, for a question of FinBoy's own."""
+    if " ".join(text.casefold().split()).strip(" .!।") in NOTHING:
+        return "no"
+    kind = read_reply(text, today, "past").kind
+    return "yes" if kind == "yes" else "no" if kind in {"no", "cancel"} else None
+
+
 def read_reply(text: str, today: date, direction: dates.Direction) -> Reply:
     """A reply that is only yes, no, cancel, undo, or only a corrected amount and/or date."""
     found = words(text)

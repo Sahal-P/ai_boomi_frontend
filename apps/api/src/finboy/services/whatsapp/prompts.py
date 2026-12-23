@@ -52,6 +52,7 @@ LIFETIME = {
     "advisor_undo": timedelta(days=1),
     # The one-time offer, and each evening check-in's Add now / Nothing today / Stop.
     "evening_opt_in": timedelta(days=30),
+    "first_evening": timedelta(days=30),
     # "Remove today's 5 entries?" and, after it, "Put them back" (docs/day-two-round).
     "clear_day": timedelta(days=1),
     "evening": timedelta(days=7),
@@ -230,6 +231,32 @@ def find(session: Session, binding: WhatsAppBinding, prompt_id: UUID) -> WhatsAp
             WhatsAppPrompt.id == prompt_id, WhatsAppPrompt.binding_id == binding.id
         )
     )
+
+
+# FinBoy's own yes-or-no questions: the button a typed yes or no stands for, and how long after
+# the question it does. The evening messages are answered until the night is over.
+ASKS: dict[str, tuple[str, str, timedelta]] = {
+    "clear_day": ("clearday", "keepday", timedelta(minutes=30)),
+    "evening_opt_in": ("evening", "noevening", timedelta(minutes=30)),
+    "first_evening": ("addnow", "noevening", timedelta(hours=12)),
+    "evening": ("addnow", "nothing", timedelta(hours=12)),
+}
+
+
+def asking(session: Session, binding: WhatsAppBinding) -> WhatsAppPrompt | None:
+    """The question a typed yes or no answers: only when its card is the newest FinBoy opened."""
+    newest = session.scalar(
+        select(WhatsAppPrompt)
+        .where(WhatsAppPrompt.binding_id == binding.id)
+        .order_by(WhatsAppPrompt.created_at.desc())
+        .limit(1)
+    )
+    if newest is None or newest.state != "open" or newest.purpose not in ASKS:
+        return None
+    if newest.purpose == "clear_day" and newest.fingerprint is None:
+        return None  # "Put them back", which asks nothing
+    age = datetime.now(UTC) - _aware(newest.created_at)
+    return newest if age <= ASKS[newest.purpose][2] else None
 
 
 def target(

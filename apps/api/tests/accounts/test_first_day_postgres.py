@@ -3,22 +3,29 @@
 
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from datetime import time as clock
 from uuid import uuid4
 
 import pytest
-from finboy.core.clock import today_ist
+from finboy.core.clock import IST, today_ist
+from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.visits import SignupVisit
-from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppDelivery, WhatsAppReceipt
+from finboy.db.models.whatsapp import (
+    WhatsAppBinding,
+    WhatsAppDelivery,
+    WhatsAppEveningSend,
+    WhatsAppReceipt,
+)
 from finboy.services.accounts import visits
-from finboy.services.whatsapp import english, malayalam, pilot, processor
+from finboy.services.whatsapp import english, evening, malayalam, pilot, processor
 from finboy.services.whatsapp.events import AdClick, InboundQuestion
 from finboy.services.whatsapp.receipts import admit
 from finboy.services.whatsapp.statement import Statement
 from sqlalchemy import delete, func, select
 
-from .support import FIRST, SECOND, Phone
+from .support import FIRST, SECOND, Meta, Phone
 from .test_premium_whatsapp_postgres import cleanup, trial_signup  # noqa: F401
 
 pytestmark = pytest.mark.integration
@@ -195,3 +202,46 @@ def test_two_messages_sent_together_are_both_answered_in_order(cleanup, monkeypa
         assert sorted(done) == [("completed", None), ("completed", None)]
         made = select(func.count()).select_from(Transaction)
         assert session.scalar(made.where(Transaction.user_id == phone.household())) == 3
+
+
+def test_the_first_evening_reaches_a_new_household_once(cleanup):  # noqa: F811
+    """docs/day-two-round/contract.md, with the real job, tables and constraints."""
+    settings, pg, config = cleanup
+    on = trial_signup(settings, evening_checkin_enabled=True, evening_first_enabled=True)
+    phone = Phone(pg, on, config, FIRST)
+    assert phone.say("Hi FinBoy")
+    assert len(phone.say("milk 50")) == 1
+    # The second entry would bring the offer's card; the first evening brings it instead.
+    assert len(phone.say("bread 30")) == 1
+    tonight = datetime.combine(today_ist(), clock(20), IST)
+    with pg() as session:
+        user = session.get(User, phone.household())
+        user.consented_at = tonight - timedelta(hours=5)
+        binding = session.scalars(
+            select(WhatsAppBinding).where(WhatsAppBinding.user_id == user.id)
+        ).one()
+        binding.last_inbound_at = tonight - timedelta(hours=2)
+        session.commit()
+
+    def run(when: datetime) -> list[dict]:
+        before = len(Meta.log)
+        evening.send_evenings(pg, on, config, Meta(config), when)
+        return [item for item in Meta.log[before:] if item["to"] == FIRST]
+
+    (message,) = run(tonight)
+    assert message["text"] == english.first_evening(8000, 2)
+    titles = [title for _, title in message["buttons"]]
+    assert titles == [english.EVENING_ADD, english.EVENING_DAILY, english.EVENING_NO]
+    assert run(tonight + timedelta(minutes=30)) == []
+    with pg() as session:
+        rows = session.scalars(
+            select(WhatsAppEveningSend)
+            .join(WhatsAppBinding, WhatsAppBinding.id == WhatsAppEveningSend.binding_id)
+            .where(WhatsAppBinding.user_id == phone.household())
+        ).all()
+        assert [(row.kind, row.via, row.state) for row in rows] == [("first", "message", "sent")]
+    # "Yes" to "Anything else today?" says how to add it; the card still takes "Ask me daily".
+    (more,) = phone.say("yes")
+    assert more["text"] == english.EVENING_ADD_REPLY
+    (daily,) = phone.tap([message], "evening")
+    assert daily["text"] == english.EVENING_ON

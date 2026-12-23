@@ -11,8 +11,8 @@ from finboy.core.clock import today_ist
 from finboy.db.models.advisor import AdvisorNudge
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
-from finboy.db.models.whatsapp import WhatsAppEveningSend
-from finboy.services.whatsapp import english, evening, hindi, malayalam
+from finboy.db.models.whatsapp import WhatsAppEveningSend, WhatsAppPrompt
+from finboy.services.whatsapp import english, evening, hindi, malayalam, pilot
 from finboy.services.whatsapp.meta import MetaUnavailable, SendUnknown
 from sqlalchemy import select
 
@@ -210,3 +210,64 @@ def test_the_words_fit_in_every_language(words) -> None:
     one, two = words.first_evening(2000, 1), words.first_evening(5000, 2)
     assert "₹20" in one and "₹50" in two and one.startswith("🌙")
     assert "20*" in words.FIRST_EVENING_ASK
+
+
+# A typed yes or no counts as the button when the question is the last thing FinBoy sent.
+@pytest.mark.parametrize(
+    ("text", "switched_on", "reply"),
+    [
+        ("yes", False, hindi.EVENING_ADD_REPLY),  # "Anything else today?" — yes, there is more
+        ("ok", False, hindi.EVENING_ADD_REPLY),
+        ("nothing", False, hindi.EVENING_DECLINED),
+        ("कुछ नहीं", False, hindi.EVENING_DECLINED),
+        ("ഒന്നുമില്ല", False, malayalam.EVENING_DECLINED),
+    ],
+)
+def test_a_typed_answer_to_the_first_evenings_question(
+    household, job, text, switched_on, reply
+) -> None:
+    if reply == malayalam.EVENING_DECLINED:
+        household.binding.language = "ml"
+        household.session.commit()
+    assert job(at(today_ist(), 20)) == SENT
+    assert household.say(text) is None
+    assert household.texts()[-1] == reply
+    assert (household.binding.evening_opt_in_at is not None) == switched_on
+
+
+@pytest.mark.parametrize(("text", "on"), [("हाँ", True), ("ok", True), ("नहीं", False)])
+def test_a_typed_answer_to_the_offers_card(household, monkeypatch, text: str, on: bool) -> None:
+    household.settings = household.settings.model_copy(update={"evening_checkin_enabled": True})
+    saves(household, monkeypatch)
+    household.say("चाय 20")
+    assert offered(household)
+    assert household.say(text) is None
+    assert household.texts()[-1] == (hindi.EVENING_ON if on else hindi.EVENING_DECLINED)
+    assert (household.binding.evening_opt_in_at is not None) == on
+
+
+def test_yes_after_another_card_is_not_for_the_offer(household, monkeypatch) -> None:
+    household.settings = household.settings.model_copy(update={"evening_checkin_enabled": True})
+    monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 2)
+    saves(household, monkeypatch)
+    household.say("चाय 20")
+    saves(household, monkeypatch, 3000)
+    household.say("ऑटो 30")  # its card is newer than the offer's
+    assert household.say("yes") is None
+    assert household.texts()[-1] == f"👍 {hindi.NEXT_SPEND}"
+    assert household.binding.evening_opt_in_at is None
+
+
+def test_yes_long_after_the_offer_switches_nothing_on(household, monkeypatch) -> None:
+    household.settings = household.settings.model_copy(update={"evening_checkin_enabled": True})
+    monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 2)
+    saves(household, monkeypatch)
+    household.say("चाय 20")
+    card = household.session.scalars(
+        select(WhatsAppPrompt).where(WhatsAppPrompt.purpose == "evening_opt_in")
+    ).one()
+    for prompt in household.session.scalars(select(WhatsAppPrompt)):
+        prompt.created_at = card.created_at - timedelta(minutes=31, seconds=prompt is not card)
+    household.session.commit()
+    household.say("yes")
+    assert household.binding.evening_opt_in_at is None

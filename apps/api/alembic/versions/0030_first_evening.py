@@ -1,7 +1,8 @@
 """A new household's first evening, and clearing a day (docs/day-two-round/contract.md).
 
 - `whatsapp_evening_sends.kind` also takes `first`: the one message on the first evening;
-- one more card purpose, `clear_day`: "Remove today's 5 entries?" and putting them back.
+- two more card purposes: `first_evening`, that message's card, and `clear_day`: "Remove today's
+  5 entries?" and putting them back.
 """
 
 from alembic import op
@@ -25,11 +26,11 @@ def replace(table: str, name: str, condition: str) -> None:
 
 def upgrade() -> None:
     replace("whatsapp_evening_sends", "kind", "kind IN ('evening','weekly','first')")
-    replace("whatsapp_prompts", "purpose", f"purpose IN ({PURPOSES},'clear_day')")
+    replace("whatsapp_prompts", "purpose", f"purpose IN ({PURPOSES},'clear_day','first_evening')")
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM whatsapp_prompts WHERE purpose = 'clear_day'")
+    op.execute("DELETE FROM whatsapp_prompts WHERE purpose IN ('clear_day','first_evening')")
     op.execute("DELETE FROM whatsapp_evening_sends WHERE kind = 'first'")
     replace("whatsapp_prompts", "purpose", f"purpose IN ({PURPOSES})")
     replace("whatsapp_evening_sends", "kind", "kind IN ('evening','weekly')")

@@ -19,7 +19,7 @@ from typing import Any, get_args
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import Row, exists, func, select, update
 from sqlalchemy.orm import Session
 
 from finboy.core.clock import today_ist
@@ -434,6 +434,8 @@ def _handle(conversation: Conversation) -> str | None:
     if command is not None:
         return command(conversation)
     answered, error, fixing = _reply_to_card(conversation, text)
+    if not answered and fixing is None:
+        answered, error = _answer_question(conversation, text)
     if answered:
         return error
     picking = prompts.pending(conversation.session, binding, "pick_category")
@@ -648,23 +650,53 @@ def _how_to(conversation: Conversation) -> str | None:
     return _say(conversation, conversation.words.HOW_TO, conversation.words.HOW_TO_SPEECH)
 
 
+def _answer_question(conversation: Conversation, text: str) -> tuple[bool, str | None]:
+    """ "Yes", "no" or "nothing" typed to a question of FinBoy's own, like "Shall I remind you at
+    8 pm?" or "Anything else today?", counts as its button when that was the last thing FinBoy
+    sent. Returns whether it was one, and the receipt error."""
+    said = replies.yes_or_no(text, today_ist())
+    card = prompts.asking(conversation.session, conversation.binding) if said else None
+    if card is None:
+        return False, None
+    answered = _last_answer(conversation)
+    if answered is not None and _aware(answered.created_at) > _aware(card.created_at):
+        return False, None  # Ask spoke since, so the reply is for that
+    choice = prompts.ASKS[card.purpose][0 if said == "yes" else 1]
+    prompt = prompts.claim(conversation.session, conversation.binding, card.id)
+    if prompt is None:
+        return False, None
+    logger.info("whatsapp.question_answered", extra={"stage": prompt.purpose, "outcome": said})
+    return True, HANDLERS[(prompt.purpose, choice)](conversation, prompt, choice)
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _last_answer(conversation: Conversation) -> Row[tuple[str, datetime]] | None:
+    """What Ask last told this household, and when."""
+    return conversation.session.execute(
+        select(AdvisorMessage.text, AdvisorMessage.created_at)
+        .where(
+            AdvisorMessage.user_id == conversation.binding.user_id,
+            AdvisorMessage.role == "assistant",
+        )
+        .order_by(AdvisorMessage.created_at.desc())
+        .limit(1)
+    ).first()
+
+
 def _ask_waits(conversation: Conversation) -> bool:
     """Whether the last thing FinBoy said was Ask asking something, in the past half hour: then
     "yes" or "ok" is the answer, and Ask reads it."""
     if not conversation.settings.advisor_enabled:
         return False
-    session, binding = conversation.session, conversation.binding
-    last = session.execute(
-        select(AdvisorMessage.text, AdvisorMessage.created_at)
-        .where(
-            AdvisorMessage.user_id == binding.user_id,
-            AdvisorMessage.role == "assistant",
-            AdvisorMessage.created_at > datetime.now(UTC) - ASK_WAITS,
-        )
-        .order_by(AdvisorMessage.created_at.desc())
-        .limit(1)
-    ).first()
-    if last is None or "?" not in last.text[-200:]:
+    session, binding, last = conversation.session, conversation.binding, _last_answer(conversation)
+    if (
+        last is None
+        or _aware(last.created_at) <= datetime.now(UTC) - ASK_WAITS
+        or "?" not in last.text[-200:]
+    ):
         return False
     # A card since then, like a saved entry's, is what "ok" is about. Ask's own cards aren't.
     return not session.scalar(
@@ -2724,7 +2756,9 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("clear_day", "putback"): clearing.put_back,
     ("evening_opt_in", "evening"): evening.choice,
     ("evening_opt_in", "noevening"): evening.choice,
-    ("evening_opt_in", "addnow"): evening.answer,  # on the first evening's message
+    ("first_evening", "evening"): evening.choice,
+    ("first_evening", "noevening"): evening.choice,
+    ("first_evening", "addnow"): evening.answer,
     ("evening", "addnow"): evening.answer,
     ("evening", "nothing"): evening.answer,
     ("evening", "stopevening"): evening.answer,
