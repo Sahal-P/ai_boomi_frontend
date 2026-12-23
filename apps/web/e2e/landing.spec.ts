@@ -1,7 +1,9 @@
 import { FREE_FEATURES, PREMIUM_FEATURES } from "../src/lib/pricing.ts";
 import { expect, test } from "./support/fixtures.ts";
 
-const CHAT = "https://wa.me/919000000099?text=Hi%20FinBoy";
+// FinBoy's number, the greeting and this visit's ref (docs/ad-journey-round/contract.md), whose
+// six characters never include 0, O, 1 or I.
+const CHAT = /^https:\/\/wa\.me\/919000000099\?text=Hi%20FinBoy%20\(ref%20[2-9A-HJ-NP-Z]{6}\)$/;
 const PLACEHOLDERS = /Business details pending|Phone number pending|Address pending verification|Grievance officer pending/;
 
 test.describe("while WhatsApp sign-up is open", () => {
@@ -20,6 +22,9 @@ test.describe("while WhatsApp sign-up is open", () => {
       await expect(start).toHaveAttribute("href", CHAT);
       await expect(start).toHaveAttribute("target", "_blank");
     }
+    // One visit, so every button carries the same ref.
+    const links = await Promise.all(starts.map((start) => start.getAttribute("href")));
+    expect(new Set(links).size).toBe(1);
     const code = page.getByRole("img", { name: "QR code that opens FinBoy's WhatsApp chat" });
     if (testInfo.project.name === "desktop") await expect(code).toBeVisible();
     else await expect(code).toHaveCount(0);
@@ -105,7 +110,7 @@ test.describe("while WhatsApp sign-up is open", () => {
     for (const title of ["Undo", "Amount", "Category", "It asks first when unsure"]) {
       await expect(fixes.getByRole("heading", { name: title, exact: true })).toBeVisible();
     }
-    const plans = page.getByRole("region", { name: /Typing is free/ });
+    const plans = page.getByRole("region", { name: /Type for free on the web/ });
     for (const line of [...FREE_FEATURES, ...PREMIUM_FEATURES]) {
       await expect(plans.getByText(line, { exact: true })).toBeVisible();
     }

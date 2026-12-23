@@ -194,7 +194,11 @@ test("growth shows households joining, staying and saving records, as charts or 
     "true",
   );
   await expect(page.getByText("Made a first record", { exact: true }).first()).toBeVisible();
-  const households = page.getByRole("region", { name: "Households" });
+  // 5 of the 6 first savers have had a full day since; 2 of them saved another entry in it.
+  await expect(page.getByText("Saved a second entry", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 of 5 within a day of the first")).toBeVisible();
+  // Exact: "New households" is a panel of its own.
+  const households = page.getByRole("region", { name: "Households", exact: true });
   // The table is always there for screen readers, and "Show as table" puts it in the chart's place.
   await expect(households.getByRole("table", { name: "Households and active households by day" })).toBeAttached();
   await households.getByRole("button", { name: "Show as table" }).click();

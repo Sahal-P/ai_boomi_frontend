@@ -33,7 +33,9 @@ export function RetentionGrid({ cohorts, unit }: { cohorts: Growth["cohorts"]; u
   if (!cohorts.length) return <p className="text-sm text-ink-soft">Nobody has agreed in this period yet.</p>;
   return (
     <>
-      <div className="-mx-1 overflow-x-auto px-1 pb-1" onPointerLeave={() => setShown(null)}>
+      {/* `relative` keeps the cells' screen-reader text inside this scroller: positioned against
+          the page, it would stretch the page itself past a phone's width. */}
+      <div className="relative -mx-1 overflow-x-auto px-1 pb-1" onPointerLeave={() => setShown(null)}>
         <table className="w-full min-w-max border-separate border-spacing-[2px] text-xs">
           <caption className="sr-only">
             Of the households that agreed each {unit}, the share active in each {unit} after

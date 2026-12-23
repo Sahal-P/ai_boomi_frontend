@@ -442,6 +442,7 @@ export class FakeAdminApi {
         received_this_month_minor: 9900,
         open_payments: 1,
         usage_today: { ai: 14, voice: 6 },
+        feedback_new: 2,
         deliveries_week: { delivered: 31, read: 18, failed: 1 },
         imports_week: { completed: 2 },
       });

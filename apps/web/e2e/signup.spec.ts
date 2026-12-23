@@ -49,7 +49,11 @@ test.describe("one-tap sign-in with WhatsApp", () => {
     await page.goto("/?graphics=off");
     const chat = page.getByRole("region", { name: /Keep track/ }).getByRole("link", { name: "Start on WhatsApp" });
     await expect(chat).toBeVisible();
-    await expect(chat).toHaveAttribute("href", "https://wa.me/919000000099?text=Hi%20FinBoy");
+    // The number, the greeting and this visit's ref (docs/ad-journey-round/contract.md).
+    await expect(chat).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/919000000099\?text=Hi%20FinBoy%20\(ref%20[2-9A-HJ-NP-Z]{6}\)$/,
+    );
     await expect(chat).toHaveAttribute("target", "_blank");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
