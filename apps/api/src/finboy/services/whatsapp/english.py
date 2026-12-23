@@ -152,6 +152,7 @@ AMOUNT_MISSING = "How many rupees? Say or type just the amount, like: 500"
 AMOUNT_MISSING_SPEECH = "How many rupees? Just say the amount."
 NAMED_AMOUNT = "How much for {item}? Send just the number, like 20."
 NAMED_AMOUNT_SPEECH = "How much for {item}? Just say the amount."
+HOLDING_SPEECH = "I haven't saved that. FinBoy notes money you get and spend, not what's in hand."
 AMOUNT_FOR = "What was {amount} for? Say or type it, like: tea"
 AMOUNT_FOR_SPEECH = "What was {amount} for? Just say it."
 DUE_DAY_MISSING = (
@@ -496,6 +497,13 @@ def balance(
         f"{head}\n💰 In {money(income)} · 💸 Out {money(spent)}\n"
         "From your FinBoy records, not your bank balance.",
         spoken,
+    )
+
+
+def holding(amount: str | None) -> str:
+    return (
+        f"I haven't saved that{f' {amount}' if amount else ''}. FinBoy notes money you get and "
+        "spend, not what's in hand. Like: *got 500* or *tea 20*"
     )
 
 

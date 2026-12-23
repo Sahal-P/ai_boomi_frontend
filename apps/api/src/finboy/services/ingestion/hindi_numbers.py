@@ -321,12 +321,14 @@ _AFTER_AMOUNT = {
 }
 
 
-def only_amount(text: str) -> int | None:
+def only_amount(text: str, *, verbs: bool = True) -> int | None:
     """The amount when a message says nothing else ("700", "₹700", "पचास", "എഴുനൂറ് രൂപ").
 
     It answers "how many rupees?", so a lone small number word counts here, unlike in a sentence.
+    `verbs` lets a paid or got word stand beside it ("paid 700").
     """
-    tokens = [token for token in _tokens(text) if token not in CURRENCY and token not in _ONLY]
+    spare = CURRENCY | _ONLY if verbs else CURRENCY
+    tokens = [token for token in _tokens(text) if token not in spare]
     if not tokens or not all(_is_amount_token(token) for token in tokens):
         return None
     if len(tokens) == 1 and WORDS.get(tokens[0], Fraction(1)).denominator != 1:

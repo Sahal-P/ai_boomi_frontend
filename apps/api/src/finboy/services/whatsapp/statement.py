@@ -38,11 +38,12 @@ from finboy.services.ingestion.types import Category
 from finboy.services.money.budgets import INCOME as NOT_BUDGETED
 from finboy.services.triage import service as triage
 from finboy.services.triage.service import CATEGORY_HINTS
-from finboy.services.whatsapp import categories
+from finboy.services.whatsapp import categories, holding
 
 IST = ZoneInfo("Asia/Kolkata")
 SENDER = "voice@whatsapp.invalid"
-Kind = Literal["spent", "received", "due", "budget", "goal", "question", "unclear"]
+# "holding" is money they say they have now: neither received nor spent, so never saved.
+Kind = Literal["spent", "received", "due", "budget", "goal", "holding", "question", "unclear"]
 Checkup = Literal["today", "week", "month"]
 # The advisor's memory kinds (advisor/memory.py imports this module, so they are named here).
 MemoryKind = Literal["about", "goal", "plan", "preference", "person", "note"]
@@ -101,6 +102,10 @@ type:
   spending.
 - goal: they set how much they want to save each month ("save 5000 a month", "हर महीने 5000
   बचाना है", "മാസം 5000 സമ്പാദിക്കണം"): amount_phrase is that amount.
+- holding: they only say how much money they have now, and nothing was paid or received ("I have
+  500 in hand", "मेरे पास 500 हैं", "घर में 500 पड़े हैं", "എന്റെ കയ്യിൽ 500 ഉണ്ട്", "500 left").
+  "Got 500" is received, money that left their hand is spent, and a thing with its price is
+  spent ("purse 500", "ബാഗ് 300"). Never list money they have in more.
 - question: they ask about their money (कितना, क्या, बताओ, how much, what, എത്ര, എന്ത്, "?").
 - unclear: anything else, including greetings.
 
@@ -205,6 +210,7 @@ def entry_reading(text: str, today: date) -> Statement | None:
         or BANK_SMS.search(text)
         or BUDGET_WORD.search(text)
         or GOAL_WORD.search(text)
+        or holding.mentioned(text)
         or len(text.split()) > ENTRY_WORDS
     ):
         return None
@@ -380,8 +386,8 @@ def _ground(reading: StatementReading, text: str, today: date) -> Statement:
             category=reading.category if spending else "other",  # type: ignore[arg-type]
             overall=not spending,
         )
-    if reading.type == "goal":
-        return Statement("goal", amount)
+    if reading.type in {"goal", "holding"}:
+        return Statement(reading.type, amount)
     if reading.type == "due":
         when = _due_when(reading, text, today)
         return Statement(
@@ -498,7 +504,7 @@ def _listed(
 def _remembering(reading: StatementReading, items: list[Statement]) -> list[Statement]:
     """The first statement carries the fact the message states, if any."""
     fact = " ".join((reading.remember or "").split())
-    if not fact or items[0].kind in {"question", "unclear"}:
+    if not fact or items[0].kind in {"holding", "question", "unclear"}:
         return items
     first = replace(items[0], remember=fact, remember_kind=reading.remember_kind or "note")
     return [first, *items[1:]]
@@ -568,6 +574,9 @@ def read_statements(text: str, settings: Settings, today: date) -> list[Statemen
     text = mask(text)
     if asks_about_a_length(text, today):
         return [Statement("question")]
+    held = holding.amount(text)
+    if held is not None:
+        return [Statement("holding", held)]
     provider = settings.entry_parser_provider
     api_key = settings.ai_key(provider)
     model = settings.ai_model(provider, settings.openai_assistant_model)
@@ -612,7 +621,7 @@ def _fast(sort: triage.Sorted, text: str, today: date) -> list[Statement] | None
                 "budget", amount, category=named if spending else "other", overall=not spending
             )
         ]
-    if kind not in PAYMENTS or chosen is None:
+    if kind not in PAYMENTS or chosen is None or holding.mentioned(text):
         return None
     if sort.says("several") is not False or sort.says("payee") is not False:
         return None  # several items or a payee's name need the model's copied phrases

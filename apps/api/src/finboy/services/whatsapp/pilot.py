@@ -461,6 +461,12 @@ def _handle(conversation: Conversation) -> str | None:
     if entry is not None:
         logger.info("diary.read_as_entry", extra={"stage": reading.kind})
         readings, reading = [entry], entry
+    if reading.kind == "holding":
+        logger.info("diary.not_saved", extra={"stage": "holding"})
+        said = money(reading.amount_minor) if reading.amount_minor else None
+        return _say(
+            conversation, conversation.words.holding(said), conversation.words.HOLDING_SPEECH
+        )
     if reading.kind == "question" and reading.checkup is not None:
         return cfo.CHECKUPS[reading.checkup](conversation)
     if advising and reading.kind in {"question", "unclear"}:

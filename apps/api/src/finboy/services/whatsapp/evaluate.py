@@ -22,7 +22,7 @@ from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.services.ingestion import dates, durations
 from finboy.services.ingestion.hindi_numbers import parse_amount
-from finboy.services.whatsapp import statement
+from finboy.services.whatsapp import holding, statement
 
 FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "diary" / "cases.json"
 TODAY = date(2026, 11, 22)
@@ -66,7 +66,11 @@ def check(case: Case) -> str | None:
     amount = parse_amount(plain, entry=True)
     if amount is not None and amount != case.get("amount"):
         return "amount"
-    return None
+    # Money in hand is read by code, except the wordings a case leaves to the model (SCRUM-84).
+    held = holding.amount(case["text"])
+    if case["kind"] != "holding":
+        return "holding" if held is not None else None
+    return None if case.get("model") or held == case["amount"] else "holding"
 
 
 def judge(case: Case, read: list[statement.Statement]) -> tuple[Verdict, str]:
@@ -76,7 +80,9 @@ def judge(case: Case, read: list[statement.Statement]) -> tuple[Verdict, str]:
     if case["kind"] == "question":
         kinds = [*kinds, "unclear"]  # both go to the advisor
     if first.kind not in kinds:
-        return "miss", f"kind {first.kind}"
+        # Money in hand saved as income or spending is a false record, not a safe miss.
+        saved = case["kind"] == "holding" and first.amount_minor is not None
+        return ("wrong" if saved else "miss"), f"kind {first.kind}"
     if "items" in case:
         # Several items: every amount saved must be one the case expects, each only once.
         wanted = Counter((item["kind"], item["amount"]) for item in case["items"])
@@ -85,8 +91,8 @@ def judge(case: Case, read: list[statement.Statement]) -> tuple[Verdict, str]:
             return "ok", ""
         saved = Counter({pair: count for pair, count in got.items() if pair[1] is not None})
         return ("wrong" if saved - wanted else "miss"), "items"
-    if first.kind in {"question", "unclear"}:
-        return "ok", ""
+    if first.kind in {"holding", "question", "unclear"}:
+        return "ok", ""  # nothing is saved
     if first.amount_minor != case.get("amount"):
         return ("wrong" if first.amount_minor is not None else "miss"), "amount"
     got = first.due_date if first.kind == "due" else first.day

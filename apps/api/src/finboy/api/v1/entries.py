@@ -85,8 +85,9 @@ def preview(body: EntryText, request: Request, session: DB, user_id: CurrentUser
     settings = request.app.state.settings
     usage.use(session, settings, user_id, "ai")
     reading = statement.read_statement(body.text, settings, today_ist())
-    if reading.kind in {"budget", "goal"}:
-        # Budgets and the savings goal are set on the Overview, not through quick add.
+    if reading.kind in {"budget", "goal", "holding"}:
+        # Budgets and the savings goal are set on the Overview, not through quick add, and money
+        # in hand is never an entry.
         reading = statement.Statement("unclear")
     # The category this household last chose for the payee comes first (merchant memory), and
     # the name it gave the payee (docs/advisor-edits-round/contract.md).

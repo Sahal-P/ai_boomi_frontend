@@ -845,5 +845,153 @@
   "text": "Friends 22",
   "kind": "spent",
   "amount": 2200
+ },
+ {
+  "id": "held-en-in-my-hand",
+  "text": "I have ₹2000 in my hand.",
+  "kind": "holding",
+  "amount": 200000
+ },
+ {
+  "id": "held-en-cash-in-hand",
+  "text": "cash in hand 500",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-en-left",
+  "text": "only 300 left with me now",
+  "kind": "holding",
+  "amount": 30000
+ },
+ {
+  "id": "held-hi-paas",
+  "text": "मेरे पास ₹500 हैं।",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-hi-haath",
+  "text": "अभी हाथ में 200 रुपये बचे हैं",
+  "kind": "holding",
+  "amount": 20000
+ },
+ {
+  "id": "held-hinglish-paas",
+  "text": "mere paas 500 hai",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-ml-kayyil",
+  "text": "എന്റെ കയ്യിൽ ₹500 ഉണ്ട്.",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-ml-words",
+  "text": "കയ്യിൽ അഞ്ഞൂറ് രൂപ ഉണ്ട്",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-ml-ullathu",
+  "text": "ഇപ്പോൾ കയ്യിലുള്ളത് 2000",
+  "kind": "holding",
+  "amount": 200000
+ },
+ {
+  "id": "held-manglish-kayyil",
+  "text": "ente kayyil 500 roopa undu",
+  "kind": "holding",
+  "amount": 50000
+ },
+ {
+  "id": "held-en-model-purse",
+  "text": "checked my purse, there is 1500 in it",
+  "kind": "holding",
+  "amount": 150000,
+  "model": true
+ },
+ {
+  "id": "held-hi-model-almari",
+  "text": "अलमारी में मेरे 700 रुपये पड़े हैं",
+  "kind": "holding",
+  "amount": 70000,
+  "model": true
+ },
+ {
+  "id": "held-ml-model-purse",
+  "text": "പേഴ്സ് നോക്കിയപ്പോൾ അതിൽ 700 രൂപ ഉണ്ട്",
+  "kind": "holding",
+  "amount": 70000,
+  "model": true
+ },
+ {
+  "id": "received-en-got-in-hand",
+  "text": "got 500 in hand",
+  "kind": "received",
+  "amount": 50000
+ },
+ {
+  "id": "received-ml-kayyil-kitti",
+  "text": "ഇന്ന് കയ്യിൽ 500 കിട്ടി",
+  "kind": "received",
+  "amount": 50000
+ },
+ {
+  "id": "received-hi-haath-mile",
+  "text": "आज हाथ में 500 मिले",
+  "kind": "received",
+  "amount": 50000
+ },
+ {
+  "id": "spent-ml-kayyil-ninnu",
+  "text": "കയ്യിൽ നിന്ന് 500 ചെലവായി",
+  "kind": "spent",
+  "amount": 50000
+ },
+ {
+  "id": "spent-ml-kayyil-koduthu",
+  "text": "രമേശിന്റെ കയ്യിൽ 500 കൊടുത്തു",
+  "kind": "spent",
+  "amount": 50000
+ },
+ {
+  "id": "spent-en-gave-in-hand",
+  "text": "gave 500 in hand to Ramesh",
+  "kind": "spent",
+  "amount": 50000
+ },
+ {
+  "id": "spent-en-purse",
+  "text": "purse 500",
+  "kind": "spent",
+  "amount": 50000
+ },
+ {
+  "id": "spent-en-drawer",
+  "text": "drawer 1500",
+  "kind": "spent",
+  "amount": 150000
+ },
+ {
+  "id": "spent-ml-bag",
+  "text": "ബാഗ് 300",
+  "kind": "spent",
+  "amount": 30000
+ },
+ {
+  "id": "spent-hi-almari",
+  "text": "अलमारी 7000",
+  "kind": "spent",
+  "amount": 700000
+ },
+ {
+  "id": "held-en-drawer",
+  "text": "there is 1500 in my drawer now",
+  "kind": "holding",
+  "amount": 150000,
+  "model": true
  }
 ]

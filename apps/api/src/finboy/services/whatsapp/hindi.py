@@ -146,6 +146,7 @@ AMOUNT_MISSING = "कितने रुपये? सिर्फ़ रकम 
 AMOUNT_MISSING_SPEECH = "कितने रुपये? सिर्फ़ रकम बोलिए।"
 NAMED_AMOUNT = "‘{item}’ की रकम कितनी है? सिर्फ़ रकम भेजिए, जैसे 20।"
 NAMED_AMOUNT_SPEECH = "‘{item}’ की रकम कितनी है? सिर्फ़ रकम बोलिए।"
+HOLDING_SPEECH = "मैंने यह नहीं जोड़ा। मैं मिला और खर्च हुआ पैसा लिखता हूँ, हाथ में कितना है यह नहीं।"
 AMOUNT_FOR = "{amount} किस चीज़ के थे? बोलिए या लिखिए, जैसे: चाय"
 AMOUNT_FOR_SPEECH = "{amount} किस चीज़ के थे? बस बोलिए।"
 DUE_DAY_MISSING = 'किस तारीख को देना है? ऐसे बोलिए: "समूह की किस्त 1200, हर महीने 10 तारीख"'
@@ -466,6 +467,13 @@ def balance(
         f"{head}\n💰 आए {money(income)} · 💸 गए {money(spent)}\n"
         "यह FinBoy में लिखे हिसाब से है, बैंक बैलेंस नहीं।",
         spoken,
+    )
+
+
+def holding(amount: str | None) -> str:
+    return (
+        f"मैंने {f'ये {amount}' if amount else 'यह'} नहीं {'जोड़े' if amount else 'जोड़ा'}। FinBoy मिला और "
+        "खर्च हुआ पैसा लिखता है, हाथ में कितना है यह नहीं। जैसे: *500 मिले* या *चाय 20*"
     )
 
 
