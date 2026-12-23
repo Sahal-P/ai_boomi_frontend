@@ -153,6 +153,44 @@ def test_list_messages_have_the_bounded_official_shape(config: ChannelConfig) ->
     ]
 
 
+def test_a_document_is_uploaded_once_and_sent_with_its_caption(config: ChannelConfig) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        done = (
+            {"id": "777"}
+            if request.url.path.endswith("/media")
+            else {"messages": [{"id": "wamid.out"}]}
+        )
+        return httpx.Response(200, json=done)
+
+    client = MetaClient(config, transport=httpx.MockTransport(handler))
+    try:
+        media_id = client.upload_document(b"PK synthetic", "finboy-2026-12.xlsx", "application/x")
+        assert media_id == "777"
+        assert client.send_document(
+            "919000000001", media_id=media_id, filename="finboy-2026-12.xlsx", text="📄 24 records."
+        )
+        with pytest.raises(MetaUnavailable):
+            client.upload_document(b"", "empty.xlsx", "application/x")
+        with pytest.raises(MetaUnavailable):
+            client.send_document(
+                "919000000001", media_id=media_id, filename="a.xlsx", text="x" * 1025
+            )
+    finally:
+        client.close()
+    upload, message = seen
+    assert b'filename="finboy-2026-12.xlsx"' in upload.content and b"PK synthetic" in upload.content
+    sent = json.loads(message.content)
+    assert sent["type"] == "document"
+    assert sent["document"] == {
+        "id": "777",
+        "filename": "finboy-2026-12.xlsx",
+        "caption": "📄 24 records.",
+    }
+
+
 def test_only_a_vouched_self_serve_number_is_sent_to(config: ChannelConfig) -> None:
     """Outside the private allowlist, the caller must have matched the number to its binding."""
     sent: list[str] = []

@@ -50,6 +50,7 @@ const byCode: Record<string, string> = {
   web_not_available: "Your household uses FinBoy on WhatsApp.",
   entry_busy: "FinBoy is still saving your last entry. Nothing was added twice. Try again in a moment.",
   entry_unavailable: "That entry couldn't be saved. Nothing was added. Try again.",
+  export_too_large: "That's too many records for one file. Choose a shorter period.",
   // Statement round (docs/statement-round/contract.md).
   invalid_statement: "Choose one PDF file — your Google Pay statement.",
   not_gpay_statement: "This isn't a Google Pay statement. Nothing was imported.",

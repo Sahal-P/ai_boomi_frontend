@@ -1,7 +1,7 @@
 """Counted history and independent merge discovery over a single financial snapshot."""
 
 from datetime import datetime, time
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -15,7 +15,9 @@ from finboy.services.money.models import PeriodQuery
 from finboy.services.ux.state import TaskError, data_version, lock_snapshot
 
 
-class PageQuery(PeriodQuery):
+class RecordFilters(PeriodQuery):
+    """What the Transactions page filters by, which its download follows too."""
+
     scope: Literal["all", "month", "unresolved"] = "month"
     status: Literal["confirmed", "needs_review", "rejected", "merged", "failed"] | None = None
     category: str | None = Field(default=None, max_length=40)
@@ -47,12 +49,9 @@ class PageQuery(PeriodQuery):
     ) = None
     q: str | None = Field(default=None, min_length=1, max_length=160)
     dataset: Literal["household", "quarantined"] = "household"
-    limit: int = Field(default=50, ge=1, le=200)
-    offset: int = Field(default=0, ge=0, le=1000000)
-    data_version: str | None = Field(default=None, min_length=1, max_length=80)
 
     @model_validator(mode="after")
-    def validate_filters(self) -> PageQuery:
+    def validate_filters(self) -> RecordFilters:
         from typing import get_args
 
         from finboy.db.models.ledger import Category
@@ -66,6 +65,12 @@ class PageQuery(PeriodQuery):
         return self
 
 
+class PageQuery(RecordFilters):
+    limit: int = Field(default=50, ge=1, le=200)
+    offset: int = Field(default=0, ge=0, le=1000000)
+    data_version: str | None = Field(default=None, min_length=1, max_length=80)
+
+
 class TransactionPage(BaseModel):
     items: list[TransactionView]
     total: int
@@ -77,10 +82,8 @@ class TransactionPage(BaseModel):
     dataset: Literal["household", "quarantined"]
 
 
-def transaction_page(session: Session, *, user_id: UUID, query: PageQuery) -> TransactionPage:
-    version = lock_snapshot(session, user_id)
-    if query.data_version is not None and query.data_version != version:
-        raise TaskError("version_conflict")
+def conditions_for(user_id: UUID, query: RecordFilters) -> list[Any]:
+    """The rows these filters show, always the household's own."""
     conditions = [Transaction.user_id == user_id, Transaction.dataset == query.dataset]
     if query.scope == "month" or query.period in {"month", "range"}:
         start, end = period_dates(query.to_period(), today_ist())
@@ -108,6 +111,14 @@ def transaction_page(session: Session, *, user_id: UUID, query: PageQuery) -> Tr
                 .where(EmailSource.user_id == user_id, EmailSource.source == query.source)
             )
         )
+    return conditions
+
+
+def transaction_page(session: Session, *, user_id: UUID, query: PageQuery) -> TransactionPage:
+    version = lock_snapshot(session, user_id)
+    if query.data_version is not None and query.data_version != version:
+        raise TaskError("version_conflict")
+    conditions = conditions_for(user_id, query)
     total = session.scalar(select(func.count()).select_from(Transaction).where(*conditions)) or 0
     unresolved = (
         session.scalar(

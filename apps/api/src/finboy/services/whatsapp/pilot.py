@@ -60,6 +60,7 @@ from finboy.services.whatsapp import (
     cfo,
     english,
     evening,
+    export,
     held_names,
     hindi,
     malayalam,
@@ -164,10 +165,12 @@ class Conversation:
         text: str,
         buttons: list[tuple[str, str]] | None = None,
         listing: Listing | None = None,
+        document: tuple[str, str] | None = None,
     ) -> bool:
         # Kept for the next message that shows no language; committed with the delivery.
         self.binding.last_language = self.language
-        limit = 1024 if buttons or listing else 4096  # an interactive body holds 1,024
+        # An interactive body and a file's caption hold 1,024 characters.
+        limit = 1024 if buttons or listing or document else 4096
         if self.note and len(text) + len(self.note) + 2 <= limit:
             text, self.note = f"{text}\n\n{self.note}", None
         with stages.time("reply"):
@@ -180,6 +183,7 @@ class Conversation:
                 text=text,
                 buttons=buttons,
                 **({"listing": listing} if listing is not None else {}),
+                **({"document": document} if document is not None else {}),
             )
         if sent and (buttons or listing):
             self.carded = True
@@ -401,6 +405,12 @@ def _handle(conversation: Conversation) -> str | None:
         if waiting is not None:
             missing_amount.hold(binding.id, waiting)
         return premium.show(conversation)
+    wanted = export.command(text, today_ist())
+    if wanted is not None:
+        # A household's own records are always free to take, before the trial gate too.
+        if waiting is not None:
+            missing_amount.hold(binding.id, waiting)
+        return export.send(conversation, wanted)
     if waiting is not None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:

@@ -10,6 +10,7 @@ from datetime import date
 
 from finboy.core.clock import today_ist
 from finboy.services.assistant.language import money, spoken_money
+from finboy.services.assistant.periods import whole_month
 from finboy.services.money.budgets import BudgetStatus
 
 MONTHS = (
@@ -25,6 +26,21 @@ MONTHS = (
     "ഒക്ടോബർ",
     "നവംബർ",
     "ഡിസംബർ",
+)
+# "In December"; its last letter becomes ലെ for "of December".
+_MONTHS_IN = (
+    "ജനുവരിയിൽ",
+    "ഫെബ്രുവരിയിൽ",
+    "മാർച്ചിൽ",
+    "ഏപ്രിലിൽ",
+    "മേയിൽ",
+    "ജൂണിൽ",
+    "ജൂലൈയിൽ",
+    "ഓഗസ്റ്റിൽ",
+    "സെപ്റ്റംബറിൽ",
+    "ഒക്ടോബറിൽ",
+    "നവംബറിൽ",
+    "ഡിസംബറിൽ",
 )
 CATEGORY = {
     "salary": "ശമ്പളം",
@@ -478,6 +494,25 @@ def holding(amount: str | None) -> str:
         f"{f'ആ {amount}' if amount else 'അത്'} ഞാൻ ചേർത്തിട്ടില്ല. കിട്ടിയതും ചെലവായതുമാണ് FinBoy "
         "എഴുതുന്നത്, കയ്യിലുള്ളത് അല്ല. ഉദാ: *500 കിട്ടി* അല്ലെങ്കിൽ *ചായ 20*"
     )
+
+
+def export_period(start: date, end: date) -> str:
+    if whole_month(start, end):
+        return f"{start.year} {_MONTHS_IN[start.month - 1]}"
+    year = f" {start.year}" if start.year != end.year else ""
+    return (
+        f"{start.day} {MONTHS[start.month - 1]}{year} – "
+        f"{end.day} {MONTHS[end.month - 1]} {end.year} വരെ"
+    )
+
+
+def export_ready(period: str, count: int) -> str:
+    of = f"{period[:-1]}ലെ" if period.endswith("ൽ") else f"{period}യുള്ള"
+    return f"📄 {of} നിങ്ങളുടെ എൻട്രികൾ: {count} എണ്ണം."
+
+
+def export_empty(period: str) -> str:
+    return f"{period} എൻട്രികളൊന്നുമില്ല. ഒന്ന് അയയ്ക്കൂ, ഉദാ: *ചായ 20*"
 
 
 def day_line(total: int, count: int, top: tuple[str, int] | None) -> str:

@@ -74,7 +74,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Accept", "Content-Type"],
-        expose_headers=["X-Request-ID"],
+        # The website names a downloaded file as the API does.
+        expose_headers=["X-Request-ID", "Content-Disposition"],
     )
     app.include_router(api_router)
     return app

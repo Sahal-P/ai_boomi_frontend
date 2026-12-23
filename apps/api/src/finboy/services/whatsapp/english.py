@@ -8,6 +8,7 @@ from datetime import date
 
 from finboy.core.clock import today_ist
 from finboy.services.assistant.language import money, spoken_money
+from finboy.services.assistant.periods import whole_month
 from finboy.services.money.budgets import BudgetStatus
 
 MONTHS = (
@@ -505,6 +506,24 @@ def holding(amount: str | None) -> str:
         f"I haven't saved that{f' {amount}' if amount else ''}. FinBoy notes money you get and "
         "spend, not what's in hand. Like: *got 500* or *tea 20*"
     )
+
+
+def export_period(start: date, end: date) -> str:
+    if whole_month(start, end):
+        return f"{MONTHS[start.month - 1]} {start.year}"
+    year = f" {start.year}" if start.year != end.year else ""
+    return (
+        f"{start.day} {MONTHS[start.month - 1]}{year} – "
+        f"{end.day} {MONTHS[end.month - 1]} {end.year}"
+    )
+
+
+def export_ready(period: str, count: int) -> str:
+    return f"📄 Your entries for {period}: {count} {'record' if count == 1 else 'records'}."
+
+
+def export_empty(period: str) -> str:
+    return f"No entries for {period} yet. Send one, like: *tea 20*"
 
 
 def day_line(total: int, count: int, top: tuple[str, int] | None) -> str:

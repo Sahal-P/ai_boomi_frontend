@@ -80,6 +80,7 @@ def send_reply(
     buttons: list[tuple[str, str]] | None = None,
     listing: Listing | None = None,
     url_button: tuple[str, str] | None = None,
+    document: tuple[str, str] | None = None,
     allow_disabled: bool = False,
     reminder: bool = False,
     offer: bool = False,
@@ -160,6 +161,11 @@ def send_reply(
             delivery.outbound_message_id = client.send_buttons(
                 question.sender, text=text or "", buttons=buttons
             )
+        elif document is not None:
+            file_id, filename = document  # an uploaded file, with its text as the caption
+            delivery.outbound_message_id = client.send_document(
+                question.sender, media_id=file_id, filename=filename, text=text or ""
+            )
         else:
             delivery.outbound_message_id = client.send(
                 question.sender, text=text, media_id=media_id
@@ -181,6 +187,8 @@ def send_reply(
             if listing is not None
             else "buttons"
             if buttons
+            else "document"
+            if document is not None
             else "voice_reply"
             if media_id is not None
             else "text"

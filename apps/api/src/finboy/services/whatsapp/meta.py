@@ -212,11 +212,20 @@ class MetaClient:
     def upload_audio(self, audio: bytes) -> str:
         if not audio or len(audio) > MAX_AUDIO_BYTES:
             raise InvalidMedia
+        return self._upload(audio, "reply.mp3", "audio/mpeg")
+
+    def upload_document(self, data: bytes, filename: str, media_type: str) -> str:
+        """A file FinBoy made for this household. Meta keeps uploads for up to 30 days."""
+        if not data or len(data) > MAX_DOCUMENT_BYTES:
+            raise InvalidMedia
+        return self._upload(data, filename, media_type)
+
+    def _upload(self, data: bytes, filename: str, media_type: str) -> str:
         raw, _ = self._read(
             "POST",
             f"{self.base}/{self.config.phone_id}/media",
-            data={"messaging_product": "whatsapp", "type": "audio/mpeg"},
-            files={"file": ("reply.mp3", audio, "audio/mpeg")},
+            data={"messaging_product": "whatsapp", "type": media_type},
+            files={"file": (filename, data, media_type)},
         )
         try:
             media_id = MediaId.model_validate_json(raw).id
@@ -234,6 +243,12 @@ class MetaClient:
                 recipient, {"type": "text", "text": {"body": text, "preview_url": False}}
             )
         return self._send(recipient, {"type": "audio", "audio": {"id": media_id}})
+
+    def send_document(self, recipient: str, *, media_id: str, filename: str, text: str) -> str:
+        if not 1 <= len(text) <= 1024:
+            raise MetaUnavailable
+        document = {"id": media_id, "filename": filename, "caption": text}
+        return self._send(recipient, {"type": "document", "document": document})
 
     def send_url_button(self, recipient: str, *, text: str, label: str, url: str) -> str:
         if not 1 <= len(text) <= 1024 or not 1 <= len(label) <= 20 or len(url) > 2000:

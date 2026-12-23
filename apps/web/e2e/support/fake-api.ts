@@ -595,6 +595,7 @@ export class FakeFinBoyApi {
     }
     if ((match = path.match(/^\/api\/v1\/money\/obligations\/([^/]+)$/))) return this.obligation(match[1] ?? "", method, body);
     if (path === "/api/v1/transactions/page") return this.page(query);
+    if (path === "/api/v1/exports") return this.export(query);
     if ((match = path.match(/^\/api\/v1\/transactions\/([^/]+)\/merge-candidates$/))) return this.candidates(match[1] ?? "");
     if ((match = path.match(/^\/api\/v1\/transactions\/([^/]+)\/decision-preview$/))) return this.preview(match[1] ?? "", body);
     if ((match = path.match(/^\/api\/v1\/transactions\/([^/]+)\/decisions\/([^/]+)\/undo$/))) return this.undo(match[1] ?? "", match[2] ?? "", body);
@@ -934,6 +935,17 @@ export class FakeFinBoyApi {
     if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0) return envelope(422, "validation_error");
     const pinned = query.get("data_version");
     if (pinned && pinned !== String(this.version)) return envelope(409, "version_conflict");
+    const dataset = query.get("dataset") === "quarantined" ? "quarantined" : "household";
+    const rows = this.filtered(query);
+    const items = rows.slice(offset, offset + limit).map((item) => ({ ...item, version: String(this.version) }));
+    return {
+      status: 200,
+      body: { items, total: rows.length, unresolved_total: this.unresolved.length, limit, offset, next_offset: offset + limit < rows.length ? offset + limit : null, data_version: String(this.version), dataset },
+    };
+  }
+
+  /** The rows the Transactions page's filters show, for the page and its download. */
+  private filtered(query: URLSearchParams) {
     const scope = query.get("scope") ?? "month";
     const dataset = query.get("dataset") === "quarantined" ? "quarantined" : "household";
     let rows = this.transactions.filter((item) => item.dataset === dataset);
@@ -949,10 +961,21 @@ export class FakeFinBoyApi {
     const q = query.get("q");
     if (q) rows = rows.filter((item) => payeeKey(item.merchant).includes(payeeKey(q)));
     rows.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at) || a.id.localeCompare(b.id));
-    const items = rows.slice(offset, offset + limit).map((item) => ({ ...item, version: String(this.version) }));
+    return rows;
+  }
+
+  private export(query: URLSearchParams): FakeResponse {
+    const format = query.get("format");
+    if (!["xlsx", "csv"].includes(format ?? "") || query.has("limit") || query.has("offset")) return envelope(422, "validation_error");
+    const rows = this.filtered(query).filter((item) => query.get("status") || ["confirmed", "needs_review"].includes(item.status));
+    const lines = rows.reverse().map((item) => `${item.occurred_at.slice(0, 10)},${item.merchant},${(item.amount_minor / 100).toFixed(2)}`);
     return {
       status: 200,
-      body: { items, total: rows.length, unresolved_total: this.unresolved.length, limit, offset, next_offset: offset + limit < rows.length ? offset + limit : null, data_version: String(this.version), dataset },
+      headers: {
+        "content-type": format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "content-disposition": `attachment; filename="finboy-${query.get("scope") === "all" ? "all" : "2026-10"}.${format}"`,
+      },
+      raw: format === "csv" ? ["Date,Details,Amount", ...lines].join("\r\n") : "PK synthetic workbook",
     };
   }
 

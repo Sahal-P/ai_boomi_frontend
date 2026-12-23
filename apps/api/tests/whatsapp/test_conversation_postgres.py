@@ -38,7 +38,7 @@ class Client:
     def _id(self, *_args: object, **_kwargs: object) -> str:
         return "wamid.out." + uuid4().hex
 
-    send = send_buttons = send_list = _id
+    send = send_buttons = send_list = send_document = _id
 
 
 @pytest.fixture
@@ -214,6 +214,27 @@ def test_a_household_that_agreed_has_its_whole_conversation_kept(
         assert store.remove(session, media_settings, LOCAL_USER_ID) == 5
         session.commit()
         assert rows(session) == [] and bucket == {}
+
+
+def test_a_file_reply_keeps_its_caption_and_never_the_file(
+    factory: sessionmaker[Session], kept: ChannelConfig
+) -> None:
+    with factory() as session:
+        asked = inbound(text="excel")
+        (admitted,) = admit(session, kept, [asked], [])
+        receipt = claim(session, admitted.receipt_id)
+        assert send_reply(
+            session,
+            kept,
+            Client(),
+            receipt,
+            asked,
+            text="📄 24 records.",
+            document=("777", "finboy-2026-12.xlsx"),
+        )
+        reply = rows(session)[-1]
+        assert (reply.kind, reply.text, reply.outcome) == ("document", "📄 24 records.", "sent")
+        assert reply.media_key is None
 
 
 def test_delivery_and_read_states_reach_the_admin_view(

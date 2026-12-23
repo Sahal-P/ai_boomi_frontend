@@ -6,18 +6,7 @@ import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { exportRecords } from "@/lib/api/privacy";
-
-function save(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
+import { saveFile } from "@/lib/download";
 
 /** Downloads the structured export only when the person presses it. */
 export function ExportButton({
@@ -43,7 +32,7 @@ export function ExportButton({
           setDone(null);
           const file = await action.run("export", "Your records weren't exported", () => exportRecords(version));
           if (file) {
-            save(file.blob, file.filename);
+            saveFile(file.blob, file.filename);
             setDone(`Saved ${file.filename} with ${file.transactionCount} records.`);
           } else onConflict?.();
         }}

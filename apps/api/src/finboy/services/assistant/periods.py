@@ -41,24 +41,45 @@ LAST_WEEK = (
     "pichle hafte",
     "kazhinja aazhcha",
 )
-THIS_YEAR = ("this year", "इस साल", "इस वर्ष", "ഈ വർഷം", "is saal", "ee varsham")
+THIS_YEAR = (
+    "this year",
+    "इस साल",
+    "इस वर्ष",
+    "ഈ വർഷം",
+    "ഈ വർഷത്തെ",
+    "is saal",
+    "ee varsham",
+)
 LAST_YEAR = (
     "last year",
     "previous year",
     "पिछले साल",
     "पिछले वर्ष",
     "കഴിഞ്ഞ വർഷം",
+    "കഴിഞ്ഞ വർഷത്തെ",
     "pichle saal",
     "kazhinja varsham",
 )
-THIS_MONTH = ("this month", "current month", "इस महीने", "इस माह", "ഈ മാസം", "ee masam", "is mahine")
+THIS_MONTH = (
+    "this month",
+    "current month",
+    "इस महीने",
+    "इस माह",
+    "ഈ മാസം",
+    "ഈ മാസത്തെ",
+    "ee masam",
+    "ee masathe",
+    "is mahine",
+)
 LAST_MONTH = (
     "last month",
     "previous month",
     "पिछले महीने",
     "पिछले माह",
     "കഴിഞ്ഞ മാസം",
+    "കഴിഞ്ഞ മാസത്തെ",
     "kazhinja masam",
+    "kazhinja masathe",
     "pichle mahine",
 )
 # The 7 days up to today, unlike LAST_WEEK's Monday to Sunday.
@@ -266,6 +287,10 @@ def read_period(text: str, today: date) -> PeriodRead:
         return problems[0]
     distinct = {choice.period.model_dump_json() for choice in choices if choice.period is not None}
     return PeriodRead(problem="ambiguous") if len(distinct) > 1 else choices[0]
+
+
+def whole_month(start: date, end: date) -> bool:
+    return start.day == 1 and end == _month_end(start.year, start.month)
 
 
 def strip_dates(q: str) -> str:

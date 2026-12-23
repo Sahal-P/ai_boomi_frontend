@@ -10,6 +10,7 @@ from finboy.api.v1.coach import router as coach_router
 from finboy.api.v1.connections import router as connections_router
 from finboy.api.v1.demo import router as demo_router
 from finboy.api.v1.entries import router as entries_router
+from finboy.api.v1.exports import router as exports_router
 from finboy.api.v1.feedback import router as feedback_router
 from finboy.api.v1.health import router as health_router
 from finboy.api.v1.imports import router as imports_router
@@ -37,6 +38,7 @@ api_router.include_router(money_router)
 api_router.include_router(budgets_router)
 api_router.include_router(personal_categories_router)
 api_router.include_router(transactions_router)
+api_router.include_router(exports_router)
 api_router.include_router(entries_router)
 api_router.include_router(account_router)
 api_router.include_router(billing_router)

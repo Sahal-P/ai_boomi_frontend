@@ -79,8 +79,9 @@ export type RecordQuery = {
   data_version?: string | undefined;
 };
 
-export function recordQueryString(value: RecordQuery): string {
-  return query({
+/** What the list is filtered by, which a download of it follows too. */
+function filters(value: RecordQuery) {
+  return {
     scope: value.scope,
     // An explicit month narrows unresolved/all scopes only when chosen; month scope needs one.
     ...(value.scope === "month" || value.period ? periodQuery(value.period) : {}),
@@ -90,10 +91,15 @@ export function recordQueryString(value: RecordQuery): string {
     kind: value.kind,
     q: value.q?.trim().slice(0, 160),
     dataset: value.dataset === "quarantined" ? "quarantined" : undefined,
-    limit: value.limit,
-    offset: value.offset,
-    data_version: value.data_version,
-  });
+  };
+}
+
+export function recordQueryString(value: RecordQuery): string {
+  return query({ ...filters(value), limit: value.limit, offset: value.offset, data_version: value.data_version });
+}
+
+export function exportQueryString(value: RecordQuery, format: "xlsx" | "csv"): string {
+  return query({ format, ...filters(value) });
 }
 
 export const getTransactionPage = (value: RecordQuery, signal?: AbortSignal) =>

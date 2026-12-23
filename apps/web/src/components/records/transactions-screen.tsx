@@ -3,11 +3,12 @@
 import { Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { EmptyState, LoadingPanel, RefreshingLabel } from "@/components/feedback/states";
 import { EmptyMonthArt, NoMatchArt } from "@/components/illustrations/scenes";
+import { DownloadMenu } from "@/components/records/download-menu";
 import { RecordDialog } from "@/components/records/record-dialog";
 import { RecordFilters } from "@/components/records/record-filters";
 import { RecordGroups } from "@/components/records/record-groups";
@@ -15,11 +16,14 @@ import { RecordRow } from "@/components/records/record-row";
 import { RecordTabs } from "@/components/records/record-tabs";
 import { Button } from "@/components/ui/button";
 import { useQuickAdd } from "@/components/money/quick-add-provider";
+import { useAction } from "@/hooks/use-action";
 import { useQueryUpdate } from "@/hooks/use-query-update";
 import { PAGE_SIZE, useRecordList } from "@/hooks/use-record-list";
 import { useRecordsChanged } from "@/hooks/use-records-changed";
+import { getRecordFile, type FileFormat } from "@/lib/api/exports";
 import { isRange } from "@/lib/api/money";
 import { monthLabel, rangeLabel } from "@/lib/dates";
+import { saveFile } from "@/lib/download";
 import { describeProblem, hasCode } from "@/lib/messages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,7 +35,9 @@ export function TransactionsScreen() {
   const params = useSearchParams();
   const update = useQueryUpdate();
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const { query, list, pinVersion, unpin } = useRecordList("transactions");
+  const { query, list, pinVersion, unpin, filterKey } = useRecordList("transactions");
+  const download = useAction();
+  const [saved, setSaved] = useState<{ key: string; filename: string } | null>(null);
   const selectedParam = params.get("selected");
   const selected = selectedParam && UUID.test(selectedParam) ? selectedParam : null;
   const page = list.data;
@@ -61,6 +67,14 @@ export function TransactionsScreen() {
     } else update({ selected: null });
   }
 
+  async function saveAs(format: FileFormat) {
+    setSaved(null);
+    const file = await download.run("download", "The file wasn't made", () => getRecordFile(query, format));
+    if (!file) return;
+    saveFile(file.blob, file.filename);
+    setSaved({ key: filterKey, filename: file.filename });
+  }
+
   function goTo(offset: number) {
     if (page) pinVersion(page.data_version);
     update({ offset: offset ? String(offset) : null }, "push");
@@ -73,20 +87,32 @@ export function TransactionsScreen() {
         title="Transactions"
         description="Every entry and record, newest first."
         actions={
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh"
-            onClick={list.reload}
-            disabled={list.status === "loading" || list.status === "refreshing"}
-          >
-            <RefreshCw aria-hidden="true" />
-          </Button>
+          <>
+            <DownloadMenu
+              period={periodLabel}
+              busy={download.busy !== null}
+              disabled={!page || page.total === 0 || list.stale}
+              onChoose={(format) => void saveAs(format)}
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Refresh"
+              onClick={list.reload}
+              disabled={list.status === "loading" || list.status === "refreshing"}
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          </>
         }
       >
         <RecordTabs current="all" toReview={page && !list.stale ? page.unresolved_total : null} />
       </PageHeader>
       <RecordFilters view="transactions" />
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {saved?.key === filterKey && <p className="text-sm text-ink-soft">Saved {saved.filename}.</p>}
+      </div>
+      {download.problem && <ProblemNotice problem={download.problem} />}
 
       {query.dataset === "quarantined" && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
