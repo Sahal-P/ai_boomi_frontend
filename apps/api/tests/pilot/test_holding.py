@@ -10,6 +10,7 @@ from finboy.core.logging import JsonFormatter
 from finboy.db.models.ledger import Transaction
 from finboy.services.triage import service as triage
 from finboy.services.whatsapp import english, hindi, holding, malayalam, pilot, statement
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
 TODAY = date(2026, 12, 23)
@@ -61,6 +62,50 @@ def test_money_in_hand_is_read_without_the_model(monkeypatch, settings, text, am
     assert statement.read_statements(text, settings, TODAY) == [
         statement.Statement("holding", amount)
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "category"),
+    [
+        *(
+            (text, "received", "other_income")
+            for text in (
+                "got 500 in hand",
+                "received 500 in hand",
+                "I got 500 cash in hand today",
+                "ഇന്ന് കയ്യിൽ 500 കിട്ടി",
+                "हाथ में 500 मिले",
+                "kayyil 500 kitti",
+            )
+        ),
+        ("gave 500 in hand", "spent", "other"),
+        ("हाथ में 500 दिए", "spent", "other"),
+    ],
+)
+def test_money_that_moved_is_saved_whatever_the_model_makes_of_in_hand(
+    monkeypatch, settings, text, kind, category
+) -> None:
+    """At the 24 December 2026 release check production's reader took "got 500 in hand" for money
+    already there, so these are read by rule."""
+    live = settings.model_copy(
+        update={
+            "openai_api_key": SecretStr("synthetic"),
+            "openai_assistant_model": "synthetic-model",
+        }
+    )
+    monkeypatch.setattr(triage, "first", lambda *_: pytest.fail("the model was asked"))
+    (reading,) = statement.read_statements(text, live, TODAY)
+    assert (reading.kind, reading.amount_minor, reading.category) == (kind, 50000, category)
+    assert (reading.mode, reading.day) == ("cash", TODAY)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["I have 500 left after I paid rent", "gave 500 in hand to Ramesh", "I have 500 in hand"]
+    + ["got 500", "കയ്യിൽ നിന്ന് 500 പോയി", "I have 500 in hand, paid 200"],
+)
+def test_only_a_message_that_says_nothing_else_is_read_as_money_that_moved(text) -> None:
+    assert not holding.moved(text)
 
 
 @pytest.mark.parametrize("text", NOT_HELD)

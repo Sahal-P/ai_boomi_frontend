@@ -577,6 +577,12 @@ def read_statements(text: str, settings: Settings, today: date) -> list[Statemen
     held = holding.amount(text)
     if held is not None:
         return [Statement("holding", held)]
+    if holding.moved(text):
+        # "Got 500 in hand": production's reader took it for money already there, every time.
+        by_rule = _rules(text, today)
+        if by_rule.kind in {"received", "spent"} and by_rule.amount_minor:
+            category = "other_income" if by_rule.kind == "received" else "other"
+            return [replace(by_rule, mode="cash", category=category)]
     provider = settings.entry_parser_provider
     api_key = settings.ai_key(provider)
     model = settings.ai_model(provider, settings.openai_assistant_model)

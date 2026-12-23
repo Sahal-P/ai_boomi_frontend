@@ -19,6 +19,9 @@ It is built on main `6c3f984` plus `feat/finboy-own-categories`
 - **By code** (`services/whatsapp/holding.py`): only a message that says nothing else. Any other
   word leaves it to the reader, so "got 500 in hand" is still income, and money that left the hand
   (കയ്യിൽ നിന്ന്) is still spending.
+- **Money that moved** is read by code too, when the message says nothing else: "got 500 in hand" and
+  "gave 500 in hand" save as cash. At the release check production's reader took them for money
+  already there.
 - **By the model:** a `holding` type for other wordings. A thing with its price ("purse 500") is
   spending.
 - d1-ultra's fast path and the short-entry rule leave a message that mentions money in hand to the

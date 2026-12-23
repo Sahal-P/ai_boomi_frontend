@@ -934,6 +934,18 @@
   "amount": 50000
  },
  {
+  "id": "received-en-received-in-hand",
+  "text": "received 500 in hand",
+  "kind": "received",
+  "amount": 50000
+ },
+ {
+  "id": "received-en-got-cash-in-hand",
+  "text": "I got 500 cash in hand today",
+  "kind": "received",
+  "amount": 50000
+ },
+ {
   "id": "received-ml-kayyil-kitti",
   "text": "ഇന്ന് കയ്യിൽ 500 കിട്ടി",
   "kind": "received",
@@ -960,6 +972,12 @@
  {
   "id": "spent-en-gave-in-hand",
   "text": "gave 500 in hand to Ramesh",
+  "kind": "spent",
+  "amount": 50000
+ },
+ {
+  "id": "spent-en-gave-in-hand-only",
+  "text": "gave 500 in hand",
   "kind": "spent",
   "amount": 50000
  },

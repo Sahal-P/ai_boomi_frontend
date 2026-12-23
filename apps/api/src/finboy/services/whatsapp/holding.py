@@ -61,6 +61,40 @@ FILLER = frozenset(
 FROM = frozenset(_words("നിന്ന് നിന്നും നിന്ന ninnu ninnum ninn से se"))
 
 
+# Verbs that say the money moved.
+MOVED = frozenset(
+    word
+    for line in (
+        "got get getting received recieved receive collected gave give given paid pay spent spend",
+        "मिले मिला मिली मिल गए गया दिए दिया दी दे",
+        "mile mila mili mil gaye gaya diye diya di",
+        "കിട്ടി കിട്ടിയിട്ടുണ്ട് കൊടുത്തു നൽകി",
+        "kitti kittiyittund koduthu nalki",
+    )
+    for word in _words(line)
+)
+
+
+def moved(text: str) -> bool:
+    """ "Got 500 in hand" or "gave 500 cash in hand": the whole message says money moved, and "in
+    hand" only says how. Production's reader took these for money already there."""
+    words, rest, placed, verbs, at = _words(text), [], False, False, 0
+    while at < len(words):
+        size = next(
+            (n for n in range(LONGEST, 0, -1) if tuple(words[at : at + n]) in PLACES),
+            0,
+        )
+        if size:
+            placed, at = True, at + size
+            continue
+        if words[at] in MOVED:
+            verbs = True
+        elif words[at] not in FILLER:
+            rest.append(words[at])
+        at += 1
+    return placed and verbs and only_amount(" ".join(rest), verbs=False) is not None
+
+
 def amount(text: str) -> int | None:
     """The amount (in paise) when the whole message says only how much money there is now."""
     words, rest, held, at = _words(text), [], False, 0
