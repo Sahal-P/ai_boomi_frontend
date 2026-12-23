@@ -16,7 +16,8 @@ export const TEXT = {
   PUT_BACK: "↩️ Put it back",
   UNDO_ALL: "↩️ Undo all",
   FIX_ONE: "✏️ Fix one",
-  CHANGE_ASK: "✏️ Say or type the right amount. Like: 400",
+  CHANGE_ASK:
+    "✏️ This is saved as {amount}. Send the right amount, like 400.\nIf {amount} is right, just send your next spend.",
   AMOUNT_CHANGED: "✏️ Amount changed.",
   AMOUNT_UNCLEAR: "I didn't get the amount. Say or type just the amount, like: 400",
   PUT_BACK_DONE: "↩️ Put back.",
@@ -90,6 +91,11 @@ export function budgetLine({ category, limit, spent }: Budget): string {
   if (spent > limit) return `🔴 ${name}: ${money(spent)} of ${money(limit)} — ${money(spent - limit)} over this month`;
   if (spent * 5 >= limit * 4) return `🟡 ${name}: ${money(spent)} of ${money(limit)} — ${money(limit - spent)} left this month`;
   return `🟢 ${name}: ${money(spent)} of ${money(limit)} this month`;
+}
+
+/** The question after a saved card's Amount button, with what is saved now. */
+export function changeAsk(amount: number): string {
+  return TEXT.CHANGE_ASK.replaceAll("{amount}", money(amount));
 }
 
 interface Item {
@@ -421,7 +427,7 @@ export function tap(state: ChatState, input: Tap): Turn | null {
         replies.push({ kind: "reply", text: removed(entry), buttons: [{ label: TEXT.PUT_BACK, action: { kind: "put_back", ...back } }] });
       } else if (action.kind === "amount") {
         awaiting = { entry: action.entry, print: action.print };
-        replies.push(say(TEXT.CHANGE_ASK));
+        replies.push(say(changeAsk(entries[action.entry].amount)));
       } else {
         const entry = entries[action.entry];
         const rows = likely(entry.category).map((category) => ({

@@ -9,6 +9,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from finboy.services.assistant.language import money
 from finboy.services.money.budgets import BudgetStatus
 from finboy.services.whatsapp import english as words
 from finboy.services.whatsapp import pilot
@@ -73,6 +74,8 @@ def test_the_landing_chat_says_what_finboy_sends() -> None:
             "saved_milkman_paise": saved(45_050, "groceries", "milkman", groceries(225_050))[0],
             "saved_milkman_food": saved(50_000, "food_dining", "milkman")[0],
             "saved_auto": saved(5_000, "transport")[0],
+            "change_ask_milkman": words.CHANGE_ASK.format(amount=money(50_000)),
+            "change_ask_auto": words.CHANGE_ASK.format(amount=money(5_000)),
             "removed_milkman": words.removed(50_000, True, "milkman"),
             "removed_auto": words.removed(5_000, True, None),
             "removed_many_3": words.removed_many(3, 19_000),

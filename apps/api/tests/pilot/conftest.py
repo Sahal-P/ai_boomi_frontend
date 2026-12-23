@@ -332,6 +332,21 @@ class Household:
         self.session.commit()
         return row.id
 
+    def started(self) -> Household:
+        """A household past its first entry, whose cards have Category in place of Add one more."""
+        self.session.add(
+            WhatsAppPrompt(
+                id=uuid4(),
+                binding_id=self.binding.id,
+                user_id=self.user_id,
+                purpose="saved",
+                state="answered",
+                expires_at=datetime.now(UTC),
+            )
+        )
+        self.session.commit()
+        return self
+
     def run(self, question: InboundQuestion, *, binding: WhatsAppBinding | None = None):
         receipt = WhatsAppReceipt(id=uuid4(), binding_id=self.binding.id, state="processing")
         conversation = pilot.Conversation(

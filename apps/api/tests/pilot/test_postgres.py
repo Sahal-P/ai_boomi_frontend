@@ -181,6 +181,11 @@ def test_a_pilot_household_end_to_end(pg, phone: Phone) -> None:
     assert (first.status, first.category, first.direction) == ("confirmed", "groceries", "out")
     assert source.source == "whatsapp_voice"
 
+    # The first card ever offers to add one more. Put back after an undo, it has Category.
+    assert [title for _, title in saved["buttons"]][-1] == hindi.ADD_MORE
+    (removed,) = phone.tap([saved], "undo")
+    (saved,) = phone.tap([removed], "putback")
+
     # Category: a list of likely ones; the choice is remembered for this payee.
     (menu,) = phone.tap([saved], "category")
     assert menu["text"] == hindi.CATEGORY_ASK and len(menu["rows"]) == 10
@@ -213,7 +218,8 @@ def test_a_pilot_household_end_to_end(pg, phone: Phone) -> None:
             .where(ReviewDecision.user_id == phone.user_id)
             .order_by(ReviewDecision.created_at)
         ).all()
-        assert actions == ["confirm", "correct", "confirm", "reject", "reopen", "confirm", "reject"]
+        put_back = ["reject", "reopen", "confirm"]
+        assert actions == ["confirm", *put_back, "correct", "confirm", *put_back, "reject"]
 
     # A budget set by message shows on the month summary.
     (budget,) = phone.say("खाने का बजट 1000")

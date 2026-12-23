@@ -7,6 +7,7 @@ import {
   SPENDING_ORDER,
   TEXT,
   categoryChanged,
+  changeAsk,
   clock,
   deliver,
   fixTitle,
@@ -57,6 +58,7 @@ test("the ports say exactly what FinBoy sends", () => {
     { amount: 12_000, category: "food_dining" as const, payee: null },
   ];
   assert.equal(savedMany(items), example("saved_many"));
+  assert.equal(changeAsk(5_000), example("change_ask_auto"));
   assert.equal(saved(milkman(50_000), groceries(230_000)), example("saved_milkman"));
   assert.equal(spokenSaved(milkman(50_000)), example("spoken_milkman"));
   assert.equal(saved(milkman(40_000), groceries(220_000)), example("saved_milkman_400"));
@@ -142,7 +144,7 @@ test("Undo offers Put it back, which saves the card again; the old card then wor
   const back = step(undone.state, { kind: "button", message: removedCard.id, index: 0 });
   assert.equal(text(back.replies[0]), `${TEXT.PUT_BACK_DONE}\n\n${example("saved_milkman")}`);
   const amount = step(back.state, { kind: "button", message: 4, index: 1 });
-  assert.equal(text(amount.replies[0]), TEXT.CHANGE_ASK, "the entry is as the old card showed it");
+  assert.equal(text(amount.replies[0]), example("change_ask_milkman"), "the entry is as the old card showed it");
 });
 
 test("Put it back on an entry that changed since is refused, as FinBoy refuses it", () => {
@@ -158,7 +160,7 @@ test("Put it back on an entry that changed since is refused, as FinBoy refuses i
 
 test("Amount: the reply recomputes the budget line; an unclear reply asks again", () => {
   const asked = step(initialChat(), { kind: "button", message: 4, index: 1 });
-  assert.equal(text(asked.replies[0]), TEXT.CHANGE_ASK);
+  assert.equal(text(asked.replies[0]), example("change_ask_milkman"));
   assert.ok(asked.state.awaiting);
   assert.equal(tap(initialChat(), { kind: "amount", text: "400" }), null, "nothing is asked yet");
   const unclear = step(asked.state, { kind: "amount", text: "0" });

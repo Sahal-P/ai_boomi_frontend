@@ -122,7 +122,7 @@ class WhatsAppPrompt(Base):
             "purpose IN ('consent','confirm','change_amount','undo','due_paid','due_repeat',"
             "'reminder_opt_in','web_login','link','saved','pick_item','pick_category',"
             "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo',"
-            "'evening_opt_in','evening','pick_group','drop_personal')",
+            "'evening_opt_in','evening','pick_group','drop_personal','clear_day')",
             name="purpose",
         ),
         CheckConstraint("state IN ('open','answered','expired','superseded')", name="state"),
@@ -204,13 +204,14 @@ class WhatsAppCheckin(Base):
 
 
 class WhatsAppEveningSend(Base):
-    """One evening check-in, or Sunday's week summary in its place (docs/evening-round): unique
-    per household number and day, written before the send so nothing goes out twice."""
+    """One evening check-in, Sunday's week summary in its place (docs/evening-round), or a new
+    household's first evening (docs/day-two-round): unique per household number and day, written
+    before the send so nothing goes out twice."""
 
     __tablename__ = "whatsapp_evening_sends"
     __table_args__ = (
         UniqueConstraint("binding_id", "day"),
-        CheckConstraint("kind IN ('evening','weekly')", name="kind"),
+        CheckConstraint("kind IN ('evening','weekly','first')", name="kind"),
         CheckConstraint("via IN ('message','template')", name="via"),
         CheckConstraint("state IN ('sending','sent','failed','unknown')", name="state"),
         CheckConstraint("provider_status IN ('sent','delivered','read','failed')", name="status"),

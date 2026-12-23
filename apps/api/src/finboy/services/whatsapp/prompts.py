@@ -20,6 +20,8 @@ CHOICES = frozenset(
     | {"coach", "nocoach"}
     # Changes Ask proposed (docs/advisor-edits-round/contract.md); their Undo is "undo".
     | {"apply", "notnow"}
+    # "Add one more" on a household's first saved card (docs/day-two-round/contract.md).
+    | {"more"}
     # The evening check-in's offer and its own buttons (docs/evening-round/contract.md).
     | {"evening", "noevening", "addnow", "nothing", "stopevening"}
     # A household's own names (own_1-own_10) and "Not a category" (personal categories).
@@ -48,6 +50,8 @@ LIFETIME = {
     "advisor_undo": timedelta(days=1),
     # The one-time offer, and each evening check-in's Add now / Nothing today / Stop.
     "evening_opt_in": timedelta(days=30),
+    # "Remove today's 5 entries?" and, after it, "Put them back" (docs/day-two-round).
+    "clear_day": timedelta(days=1),
     "evening": timedelta(days=7),
     # Which group a new household name counts under: a day, so people can still answer it;
     # and which name to remove at the cap of ten (docs/personal-categories/contract.md).

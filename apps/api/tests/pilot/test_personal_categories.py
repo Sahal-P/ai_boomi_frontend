@@ -66,7 +66,7 @@ def enabled(household: Household) -> Household:
 def opened(household: Household, monkeypatch) -> Transaction:
     """A saved ₹500 groceries entry with its category list open; later messages read as chat."""
     said(monkeypatch, spent(50000, "दूधवाला", "groceries"))
-    (record,) = captured(household, monkeypatch, [50000])
+    (record,) = captured(household.started(), monkeypatch, [50000])
     household.say("दूधवाले को 500 दिए")
     household.tap("category")
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("unclear")])

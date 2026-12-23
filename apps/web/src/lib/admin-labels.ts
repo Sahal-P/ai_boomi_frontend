@@ -104,6 +104,8 @@ export const flagLabels: Record<string, string> = {
   statement_import_enabled: "Statement import",
   gmail_for_new_accounts: "Gmail for new accounts",
   conversation_log_enabled: "Message log",
+  evening_checkin_enabled: "Evening check-in",
+  evening_first_enabled: "First-evening message",
 };
 
 export const limitLabels: Record<string, { label: string; unit: string }> = {

@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # a household hasn't written, with the week's summary in its place on Sundays. Off until the
     # human releases it; nothing is offered or sent while it is off.
     evening_checkin_enabled: bool = False
+    # The one message on a new household's first evening, which it didn't ask for
+    # (docs/day-two-round/contract.md). It also needs EVENING_CHECKIN_ENABLED. Off until the
+    # human releases it; the check-in's offer card follows a saved entry meanwhile.
+    evening_first_enabled: bool = False
     # Personal categories (docs/personal-categories/contract.md): a household names its own
     # categories by typing them in WhatsApp's category list. Off until the human releases it;
     # names made while it was on keep working, but no new ones are made and the web page hides.
@@ -186,7 +190,10 @@ class Settings(BaseSettings):
     whatsapp_trial_setup_required: bool = False
     # Typed or spoken entries such a signup saves before Start My Free Trial pauses its diary;
     # 0 pauses it from the first message (docs/subscription-round/razorpay.md).
-    whatsapp_trial_free_entries: int = Field(default=2, ge=0, le=10)
+    whatsapp_trial_free_entries: int = Field(default=5, ge=0, le=10)
+    # Which new entry Start My Free Trial follows; the last free one if that comes sooner
+    # (docs/day-two-round/contract.md). 1 and 2 here and above restore the rules before it.
+    whatsapp_trial_card_after: int = Field(default=3, ge=1, le=10)
     whatsapp_trial_setup_tester_hash: str | None = Field(
         default=None, pattern=r"^[a-f0-9]{64}$", repr=False
     )

@@ -235,15 +235,19 @@ def _waiting_line(conversation: Conversation) -> str:
 
 
 def invite(conversation: Conversation) -> bool:
-    """After the reply: Start My Free Trial follows a waiting household's first saved entry,
-    once, in the reply's offer slot. Returns whether it took that slot, so the evening
-    check-in's offer takes the next one (docs/first-day-round/contract.md)."""
+    """After the reply: Start My Free Trial follows a waiting household's third entry (or its
+    last free one, if that comes sooner), once, in the reply's offer slot. An entry put back or
+    corrected later isn't a new one. Returns whether it took that slot, so the evening
+    check-in's offer takes the next one (docs/day-two-round/contract.md)."""
     plan = awaiting_trial(conversation)
     if plan is None or not (
-        conversation.saved and conversation.first_saved and can_offer(conversation)
+        conversation.saved and conversation.entered and can_offer(conversation)
     ):
         return False
-    session, words = conversation.session, conversation.words
+    session, words, settings = conversation.session, conversation.words, conversation.settings
+    after = min(settings.whatsapp_trial_card_after, settings.whatsapp_trial_free_entries)
+    if entries_made(conversation) != after:
+        return False
     enrollment = checkout.open_enrollment(session, conversation.binding.user_id)
     if not plan.can_pay(datetime.now(UTC)) or (enrollment and enrollment.status != "created"):
         return False  # checkout is already under way

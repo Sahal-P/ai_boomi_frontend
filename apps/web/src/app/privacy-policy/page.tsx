@@ -27,7 +27,8 @@ export default function PrivacyPolicyPage() {
         <li>The name you give FinBoy when you first sign in on the website.</li>
         <li>
           How you sign in: an encrypted copy of your WhatsApp number (shown to you masked, and used
-          only for messages you ask for, like a place opening up, a reminder or the coach&apos;s nudges), or a one-way code that identifies your Google account plus an
+          for messages you ask for, like a place opening up, a reminder or the coach&apos;s nudges, and
+          for one message on your first evening), or a one-way code that identifies your Google account plus an
           encrypted copy of its email address. We don&apos;t keep your photo.
         </li>
         <li>

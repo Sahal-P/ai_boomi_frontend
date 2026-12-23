@@ -11,6 +11,12 @@ with Add now, Nothing today and Stop: inside WhatsApp's 24-hour window as a mess
 the approved template. On Sunday the week's summary takes its place. After seven check-ins without
 a message back they pause until the household writes again. The (number, day) row is written before
 the send, so nothing goes out twice. Logs carry kinds and outcomes only.
+
+A household that just joined by itself gets one message on its first evening, once ever, without
+having asked (docs/day-two-round/contract.md, `EVENING_FIRST_ENABLED`): "Today so far: ₹50 on 2
+things. Anything else today?" with Add now, Ask me daily and No, thanks. It takes the place of the
+offer's card on those first days, and always goes inside the 24-hour window. The timer's 19:00 run
+is only for households that joined too late the evening before.
 """
 
 import logging
@@ -22,7 +28,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -57,10 +63,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 WORDS = {"en": english, "hi": hindi, "ml": malayalam}
 HOURS = (time(19), time(21))
+# Check-ins come at about 8 pm; earlier than this, only late first evenings go out.
+USUAL_FROM = time(19, 30)
 # WhatsApp's 24-hour window, with room for a slow send: later than this, only the template.
 WINDOW = timedelta(hours=23, minutes=30)
 # Check-ins in a row without a message back before they pause.
 PAUSE_AFTER = 7
+# The first evening: within two days of joining, once the household has been quiet for an hour.
+FIRST_DAYS = timedelta(days=2)
+QUIET = timedelta(hours=1)
 END = r"\s*[.!।]*\s*"
 ON = re.compile(
     r"\s*(?:evening\s+on|turn\s+on\s+(?:the\s+)?evening\s+(?:check-?in|reminder)s?"
@@ -83,18 +94,25 @@ def offer(conversation: Conversation, *, after_invitation: bool = False) -> None
     A household waiting to start its trial gets it too, after Start My Free Trial (which took
     the reply's offer slot, so this takes the follow-up one), while it still has free entries.
     One whose entries now wait for the trial isn't offered a check-in it couldn't answer.
+
+    It never follows a household's first entry, whose reply only asks for one more, and it holds
+    back while the first evening's message, which offers the same, is still to come.
     """
     binding, settings = conversation.binding, conversation.settings
     if (
         not settings.evening_checkin_enabled
         or not conversation.saved
+        or conversation.first_saved
         or binding.evening_offered_at is not None
         or binding.evening_opt_in_at is not None
     ):
         return
     session, words = conversation.session, conversation.words
     session.rollback()
-    if conversation.self_serve and premium.diary_paused(session, settings, binding.user_id):
+    if conversation.self_serve and (
+        _first_evening_ahead(session, settings, binding, datetime.now(UTC))
+        or premium.diary_paused(session, settings, binding.user_id)
+    ):
         session.rollback()
         return
     prompt = prompts.open_prompt(session, binding, "evening_opt_in")
@@ -162,10 +180,78 @@ def answer(conversation: Conversation, prompt: WhatsAppPrompt, picked: str) -> s
     return conversation.done(conversation.send(text))
 
 
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _first_evening_ahead(
+    session: Session, settings: Settings, binding: WhatsAppBinding, now: datetime
+) -> bool:
+    user = session.get(User, binding.user_id)
+    return (
+        settings.evening_first_enabled
+        and user is not None
+        and user.consented_at is not None
+        and now - _aware(user.consented_at) < FIRST_DAYS
+    )
+
+
+def _midnight(today: date) -> datetime:
+    return datetime.combine(today, time.min, reminders.IST).astimezone(UTC)
+
+
+def _nothing_unasked(today: date) -> tuple[ColumnElement[bool], ...]:
+    """FinBoy sent this number nothing by itself today: no evening message, coach nudge, monthly
+    check-in or due reminder. One a day is the most a household ever gets."""
+    since = _midnight(today)
+    return (
+        ~exists().where(
+            WhatsAppEveningSend.binding_id == WhatsAppBinding.id,
+            WhatsAppEveningSend.day == today,
+        ),
+        ~exists().where(AdvisorNudge.binding_id == WhatsAppBinding.id, AdvisorNudge.day == today),
+        ~exists().where(
+            WhatsAppCheckin.binding_id == WhatsAppBinding.id, WhatsAppCheckin.created_at >= since
+        ),
+        ~exists().where(
+            WhatsAppReminder.binding_id == WhatsAppBinding.id,
+            WhatsAppReminder.created_at >= since,
+        ),
+    )
+
+
+def first_due(session: Session, now: datetime, *, late: bool = False) -> list[WhatsAppBinding]:
+    """Households on their first evening: joined by themselves in the last two days, quiet for an
+    hour, still inside the 24-hour window, and never offered the check-in, by a card or this
+    message. `late` takes only those that joined before today."""
+    now = now.astimezone(UTC)
+    today = now.astimezone(reminders.IST).date()
+    return list(
+        session.scalars(
+            select(WhatsAppBinding)
+            .join(User, User.id == WhatsAppBinding.user_id)
+            .where(
+                User.deleted_at.is_(None),
+                User.suspended_at.is_(None),
+                User.joined_via.is_not(None),
+                User.consented_at > now - FIRST_DAYS,
+                *([User.consented_at < _midnight(today)] if late else []),
+                WhatsAppBinding.enabled.is_(True),
+                WhatsAppBinding.consented_at.is_not(None),
+                WhatsAppBinding.evening_offered_at.is_(None),
+                WhatsAppBinding.evening_opt_in_at.is_(None),
+                WhatsAppBinding.last_inbound_at <= now - QUIET,
+                WhatsAppBinding.last_inbound_at > now - WINDOW,
+                *_nothing_unasked(today),
+            )
+            .order_by(WhatsAppBinding.id)
+        )
+    )
+
+
 def due(session: Session, today: date) -> list[tuple[WhatsAppBinding, bool]]:
     """Opted-in, consented, enabled diary households that haven't written today, heard nothing
     from FinBoy yet today and aren't paused, each with whether it joined by itself."""
-    since = datetime.combine(today, time.min, reminders.IST).astimezone(UTC)
     unanswered = (
         select(func.count())
         .select_from(WhatsAppEveningSend)
@@ -186,23 +272,9 @@ def due(session: Session, today: date) -> list[tuple[WhatsAppBinding, bool]]:
             WhatsAppBinding.enabled.is_(True),
             WhatsAppBinding.consented_at.is_not(None),
             WhatsAppBinding.evening_opt_in_at.is_not(None),
-            WhatsAppBinding.last_inbound_at < since,
+            WhatsAppBinding.last_inbound_at < _midnight(today),
             unanswered < PAUSE_AFTER,
-            ~exists().where(
-                WhatsAppEveningSend.binding_id == WhatsAppBinding.id,
-                WhatsAppEveningSend.day == today,
-            ),
-            ~exists().where(
-                AdvisorNudge.binding_id == WhatsAppBinding.id, AdvisorNudge.day == today
-            ),
-            ~exists().where(
-                WhatsAppCheckin.binding_id == WhatsAppBinding.id,
-                WhatsAppCheckin.created_at >= since,
-            ),
-            ~exists().where(
-                WhatsAppReminder.binding_id == WhatsAppBinding.id,
-                WhatsAppReminder.created_at >= since,
-            ),
+            *_nothing_unasked(today),
         )
         .order_by(WhatsAppBinding.id)
     ).all()
@@ -269,13 +341,10 @@ def claim(
 
 
 def _inside(binding: WhatsAppBinding, now: datetime) -> bool:
-    last = binding.last_inbound_at
-    if last.tzinfo is None:
-        last = last.replace(tzinfo=UTC)
-    return now - last < WINDOW
+    return now - _aware(binding.last_inbound_at) < WINDOW
 
 
-def _still_allowed(session: Session, binding_id: UUID) -> bool:
+def _still_allowed(session: Session, binding_id: UUID, *, opted_in: bool) -> bool:
     """Lock consent through the send, like replies: a STOP that commits first blocks it."""
     binding = session.scalar(
         select(WhatsAppBinding)
@@ -287,7 +356,134 @@ def _still_allowed(session: Session, binding_id: UUID) -> bool:
         binding
         and binding.enabled
         and binding.consented_at is not None
-        and binding.evening_opt_in_at is not None
+        and (binding.evening_opt_in_at is not None) == opted_in
+    )
+
+
+@dataclass(frozen=True)
+class Message:
+    """One message this job sends: its kind in `whatsapp_evening_sends`, its words, and the card
+    its buttons belong to. Outside the 24-hour window the approved template goes instead."""
+
+    kind: str
+    text: str
+    card: str
+    buttons: tuple[tuple[str, str], ...]  # (choice, title)
+    template: str | None = None
+    values: tuple[str, ...] = ()
+
+
+def _language(binding: WhatsAppBinding) -> str:
+    return next((item for item in (binding.language, binding.last_language) if item in WORDS), "en")
+
+
+def _send(
+    session: Session,
+    config: ChannelConfig,
+    client: MetaClient,
+    binding: WhatsAppBinding,
+    to: str,
+    today: date,
+    message: Message,
+    *,
+    inside: bool,
+) -> str:
+    """Claim the day, open the card, send it and record how that went; "skipped" when another
+    run already claimed the day."""
+    first = message.kind == "first"
+    language = _language(binding)
+    session.rollback()  # release the engine's read lock before any network call
+    row = claim(session, binding, today, message.kind, "message" if inside else "template")
+    if row is None:
+        session.rollback()
+        return "skipped"
+    card = prompts.open_prompt(session, binding, message.card)
+    buttons = [(prompts.button(card, choice), title) for choice, title in message.buttons]
+    session.commit()
+    if not _still_allowed(session, binding.id, opted_in=not first):
+        row.state = "failed"
+    else:
+        client.allow(to)  # this binding's own number, checked against its hash
+        try:
+            if inside:
+                row.outbound_message_id = client.send_buttons(
+                    to, text=message.text, buttons=buttons
+                )
+            else:
+                row.outbound_message_id = client.send_template(
+                    to,
+                    name=message.template or "",
+                    language=language,
+                    parameters=list(message.values),
+                    quick_replies=[key for key, _ in buttons],
+                )
+            row.state = "sent"
+        except SendUnknown:
+            row.state = "unknown"
+        except MetaUnavailable:
+            row.state = "failed"
+    row.updated_at = datetime.now(UTC)
+    if first and row.state != "failed":
+        binding.evening_offered_at = row.updated_at  # it was the offer: no card for it later
+    store.add_sent(
+        session,
+        config.messages,
+        user_id=binding.user_id,
+        kind="buttons" if inside else "template",
+        text=message.text,
+        choices=[title for _, title in buttons],
+        outcome=row.state,
+        language=language,
+    )
+    session.commit()
+    logger.info("whatsapp.evening", extra={"stage": row.kind, "outcome": row.state})
+    return row.state
+
+
+def _check_in(
+    session: Session, settings: Settings, binding: WhatsAppBinding, today: date, inside: bool
+) -> Message:
+    """The usual ask, or on Sunday the week's summary when this week has any spending."""
+    words = WORDS[_language(binding)]
+    buttons = (
+        ("addnow", words.EVENING_ADD),
+        ("nothing", words.EVENING_NOTHING),
+        ("stopevening", words.EVENING_STOP),
+    )
+    found = week(session, binding.user_id, today) if today.weekday() == 6 else None
+    if found is not None and (inside or settings.whatsapp_weekly_template):
+        top = found.top
+        values = (
+            money(found.spent_minor),
+            words.label(top[0]) if top else "—",
+            money(top[1]) if top else "—",
+            _change(words, found),
+        )
+        template = settings.whatsapp_weekly_template
+        return Message("weekly", words.weekly(*values), "evening", buttons, template, values)
+    spent = money_summary(session, user_id=binding.user_id, period=PeriodSpec())
+    values = (money(spent.confirmed_outflows_minor),)
+    template = settings.whatsapp_evening_template
+    return Message("evening", words.evening(*values), "evening", buttons, template, values)
+
+
+def _first_message(session: Session, binding: WhatsAppBinding, today: date) -> Message:
+    words = WORDS[_language(binding)]
+    spent = money_summary(
+        session,
+        user_id=binding.user_id,
+        period=PeriodSpec(kind="range", start_date=today, end_date=today),
+    )
+    total, count = spent.confirmed_outflows_minor, spent.outflow_transaction_count
+    return Message(
+        "first",
+        words.first_evening(total, count) if total else words.FIRST_EVENING_ASK,
+        "evening_opt_in",
+        (
+            ("addnow", words.EVENING_ADD),
+            ("evening", words.EVENING_DAILY),
+            ("noevening", words.EVENING_NO),
+        ),
     )
 
 
@@ -298,102 +494,39 @@ def send_evenings(
     client: MetaClient,
     now: datetime,
 ) -> dict[str, int]:
-    """Tonight's check-ins, 19:00–21:00 IST, at most one per number a day. Counts only."""
+    """Tonight's check-ins and first evenings, 19:00–21:00 IST, at most one per number a day.
+    Counts only."""
     counts = {"sent": 0, "failed": 0, "unknown": 0, "skipped": 0}
     local = now.astimezone(reminders.IST)
     if not settings.evening_checkin_enabled or not HOURS[0] <= local.time() < HOURS[1]:
         return counts
-    today = local.date()
+    today, usual = local.date(), local.time() >= USUAL_FROM
     with factory() as session:
-        for binding, self_serve in due(session, today):
+
+        def reachable(binding: WhatsAppBinding, self_serve: bool) -> str | None:
+            """Its number, unless its entries wait for the trial: it couldn't answer then."""
             if self_serve and premium.diary_paused(session, settings, binding.user_id):
-                # Its entries wait for the trial, so no check-in it couldn't answer.
+                return None
+            return checkin.number(settings, config, binding, self_serve)
+
+        for binding, self_serve in due(session, today) if usual else []:
+            to, inside = reachable(binding, self_serve), _inside(binding, now)
+            message = _check_in(session, settings, binding, today, inside) if to else None
+            if to is None or message is None or not (inside or message.template):
                 counts["skipped"] += 1
                 session.rollback()
                 continue
-            inside = _inside(binding, now)
-            to = checkin.number(settings, config, binding, self_serve)
-            found = week(session, binding.user_id, today) if today.weekday() == 6 else None
-            weekly = found is not None and bool(inside or settings.whatsapp_weekly_template)
-            template = (
-                settings.whatsapp_weekly_template if weekly else settings.whatsapp_evening_template
-            )
-            if to is None or not (inside or template):
+            state = _send(session, config, client, binding, to, today, message, inside=inside)
+            counts[state] += 1
+        if not settings.evening_first_enabled:
+            return counts
+        for binding in first_due(session, now, late=not usual):
+            to = reachable(binding, True)
+            if to is None:
                 counts["skipped"] += 1
                 session.rollback()
                 continue
-            language = next(
-                (item for item in (binding.language, binding.last_language) if item in WORDS), "en"
-            )
-            words = WORDS[language]
-            if weekly and found is not None:
-                top = found.top
-                values = [
-                    money(found.spent_minor),
-                    words.label(top[0]) if top else "—",
-                    money(top[1]) if top else "—",
-                    _change(words, found),
-                ]
-                text = words.weekly(*values)
-            else:
-                spent = money_summary(
-                    session, user_id=binding.user_id, period=PeriodSpec()
-                ).confirmed_outflows_minor
-                values = [money(spent)]
-                text = words.evening(*values)
-            session.rollback()  # release the engine's read lock before any network call
-            row = claim(
-                session,
-                binding,
-                today,
-                "weekly" if weekly else "evening",
-                "message" if inside else "template",
-            )
-            if row is None:
-                counts["skipped"] += 1
-                session.rollback()
-                continue
-            card = prompts.open_prompt(session, binding, "evening")
-            buttons = [
-                (prompts.button(card, "addnow"), words.EVENING_ADD),
-                (prompts.button(card, "nothing"), words.EVENING_NOTHING),
-                (prompts.button(card, "stopevening"), words.EVENING_STOP),
-            ]
-            session.commit()
-            if not _still_allowed(session, binding.id):
-                row.state = "failed"
-            else:
-                client.allow(to)  # this binding's own number, checked against its hash
-                try:
-                    if inside:
-                        row.outbound_message_id = client.send_buttons(
-                            to, text=text, buttons=buttons
-                        )
-                    else:
-                        row.outbound_message_id = client.send_template(
-                            to,
-                            name=template or "",
-                            language=language,
-                            parameters=values,
-                            quick_replies=[key for key, _ in buttons],
-                        )
-                    row.state = "sent"
-                except SendUnknown:
-                    row.state = "unknown"
-                except MetaUnavailable:
-                    row.state = "failed"
-            row.updated_at = datetime.now(UTC)
-            store.add_sent(
-                session,
-                config.messages,
-                user_id=binding.user_id,
-                kind="buttons" if inside else "template",
-                text=text,
-                choices=[title for _, title in buttons],
-                outcome=row.state,
-                language=language,
-            )
-            session.commit()
-            counts[row.state] += 1
-            logger.info("whatsapp.evening", extra={"stage": row.kind, "outcome": row.state})
+            message = _first_message(session, binding, today)
+            state = _send(session, config, client, binding, to, today, message, inside=True)
+            counts[state] += 1
     return counts

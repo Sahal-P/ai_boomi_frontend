@@ -27,7 +27,9 @@ def on(household: Household) -> None:
 
 
 def saves(household: Household, monkeypatch, amount: int = 2000) -> None:
-    """The next message reads as one payment, and the pipeline saves it as a new record."""
+    """The next message reads as one payment, and the pipeline saves it as a new record. The
+    household is past its first entry, which no offer follows (test_first_evening.py)."""
+    household.started()
     reading = Statement("spent", amount, None, "unknown", today_ist(), "groceries")  # type: ignore[arg-type]
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [reading])
     record = household.record(amount=amount)

@@ -139,8 +139,11 @@ class Conversation:
     carded: bool = False
     # This message saved an entry and its card went out (the evening check-in is offered after).
     saved: bool = False
-    # Those were the household's first saved entries (Start My Free Trial may follow them).
+    # Those were the household's first saved entries: its reply only asks for one more.
     first_saved: bool = False
+    # This turn saved a new entry (not an old one put back or corrected), so Start My Free
+    # Trial may follow it (docs/day-two-round/contract.md).
+    entered: bool = False
 
     @property
     def language(self) -> Language:
@@ -358,8 +361,8 @@ def handle(conversation: Conversation) -> str | None:
             conversation.question.text
         ):
             premium.nudge(conversation)
-        # Start My Free Trial follows a waiting household's first entry; the evening check-in
-        # is offered after it either way (docs/first-day-round/contract.md).
+        # Start My Free Trial follows a waiting household's third entry, and the evening check-in
+        # is offered after an entry that isn't its first (docs/day-two-round/contract.md).
         evening.offer(conversation, after_invitation=premium.invite(conversation))
     return error
 
@@ -858,6 +861,7 @@ def _save_or_ask(conversation: Conversation, row: Transaction) -> str | None:
     if decision_id is None:
         conversation.session.rollback()
         return conversation.done(conversation.send(conversation.words.CHANGED), "record_changed")
+    conversation.entered = True
     return saved_card(conversation, transaction_id, decision_id=decision_id)
 
 
@@ -908,12 +912,19 @@ def saved_card(
     text += _first_saved(conversation, cards=1, saved=1, length=len(prefix + text))
     text += _day_line(conversation, made=1, length=len(prefix + text))
     session.commit()
+    # A card holds three buttons. On the very first one, adding another entry matters more than
+    # its category (docs/day-two-round/contract.md).
+    third = (
+        ("more", words.ADD_MORE)
+        if conversation.first_saved
+        else ("category", words.CATEGORY_BUTTON)
+    )
     sent = conversation.send(
         prefix + text,
         [
             (prompts.button(prompt, "undo"), words.UNDO),
             (prompts.button(prompt, "amount"), words.AMOUNT),
-            (prompts.button(prompt, "category"), words.CATEGORY_BUTTON),
+            (prompts.button(prompt, third[0]), third[1]),
         ],
     )
     conversation.saved = conversation.saved or sent
@@ -923,8 +934,9 @@ def saved_card(
 
 
 def _first_saved(conversation: Conversation, *, cards: int, saved: int, length: int) -> str:
-    """The one line after a household's very first saved entries (docs/ad-journey-round): only
-    when the saved cards just opened are its first ever and it had no records before them."""
+    """The line under a household's very first saved entries, asking for one more
+    (docs/day-two-round/contract.md): only when the saved cards just opened are its first ever
+    and it had no records before them."""
     session, user_id = conversation.session, conversation.binding.user_id
     if saved < 1:
         return ""
@@ -1526,6 +1538,7 @@ def _decide(conversation: Conversation, prompt: WhatsAppPrompt, choice: str) -> 
         decision_id = _confirm(conversation, row)
         if decision_id is None:
             return _changed(conversation, prompt_id, "record")
+        conversation.entered = True
         return saved_card(conversation, transaction_id, decision_id=decision_id)
     try:
         result = decisions.decide(
@@ -1563,7 +1576,8 @@ def _ask_amount(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str
         return _changed(conversation, prompt.id, "record")
     words = conversation.words
     if prompt.purpose == "saved":
-        text, spoken = words.CHANGE_ASK, words.CHANGE_ASK_SPEECH
+        text = words.CHANGE_ASK.format(amount=money(row.amount_minor))  # type: ignore[union-attr]
+        spoken = words.CHANGE_ASK_SPEECH
     elif prompt.commitment_id is not None:
         text, spoken = words.FIX_DUE_ASK, words.FIX_DUE_ASK_SPEECH
     else:
@@ -1582,6 +1596,13 @@ def _ask_amount(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str
     if sent:
         conversation.speak(spoken)
     return conversation.done(sent)
+
+
+def _more(conversation: Conversation, _prompt: WhatsAppPrompt, _choice: str) -> str | None:
+    """ "Add one more" on the first saved card. The card stays open, so its Undo and Amount
+    still work."""
+    words = conversation.words
+    return _say(conversation, words.ADD_MORE_REPLY, words.ADD_MORE_SPEECH)
 
 
 def _undo(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str) -> str | None:
@@ -1899,6 +1920,9 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
     buttons = [(prompts.button(group, "fixone"), words.FIX_ONE)]
     if saved:
         buttons.insert(0, (prompts.button(group, "undoall"), words.UNDO_ALL))
+    if conversation.first_saved:
+        buttons.append((prompts.button(group, "more"), words.ADD_MORE))
+    conversation.entered = bool(saved)
     sent = conversation.send(text, buttons)
     conversation.saved = conversation.saved or (sent and bool(saved))
     if sent:
@@ -2627,6 +2651,8 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("saved", "amount"): _ask_amount,
     ("saved", "category"): _pick_category,
     ("saved", "fix"): _fix,
+    ("saved", "more"): _more,
+    ("pick_item", "more"): _more,
     ("pick_item", "undoall"): _remove_all,
     ("pick_item", "fixone"): _fix_one,
     **{("pick_category", category): _set_category for category in get_args(Category)},
@@ -2641,6 +2667,7 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("coach_opt_in", "nocoach"): coaching.choice,
     ("evening_opt_in", "evening"): evening.choice,
     ("evening_opt_in", "noevening"): evening.choice,
+    ("evening_opt_in", "addnow"): evening.answer,  # on the first evening's message
     ("evening", "addnow"): evening.answer,
     ("evening", "nothing"): evening.answer,
     ("evening", "stopevening"): evening.answer,

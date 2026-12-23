@@ -201,6 +201,7 @@ def system(session: Session, settings: Settings) -> SystemStatus:
             "gmail_for_new_accounts": settings.gmail_for_new_accounts,
             "conversation_log_enabled": settings.conversation_log_enabled,
             "evening_checkin_enabled": settings.evening_checkin_enabled,
+            "evening_first_enabled": settings.evening_first_enabled,
         },
         limits={
             "signup_limit": settings.signup_limit,

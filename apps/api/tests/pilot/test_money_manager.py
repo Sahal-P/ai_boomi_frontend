@@ -61,7 +61,9 @@ def test_several_items_are_saved_at_once_and_undone_together(household, monkeypa
     assert all(household.session.get(Transaction, r).status == "confirmed" for r in records)
     text = household.texts()[-1]
     assert text.startswith("✅ 3 बातें जोड़ दीं · ₹190") and "• ₹50" in text
-    assert [title for _, title in household.buttons()] == [hindi.UNDO_ALL, hindi.FIX_ONE]
+    # The household's first entries ever, so this card also offers to add one more.
+    titles = [title for _, title in household.buttons()]
+    assert titles == [hindi.UNDO_ALL, hindi.FIX_ONE, hindi.ADD_MORE]
     assert household.tap("undoall") is None
     assert [request.action for request in household.decided][3:] == ["reject"] * 3
     assert all(household.session.get(Transaction, r).status == "rejected" for r in records)
@@ -129,7 +131,7 @@ def test_the_category_list_changes_a_saved_entry_and_remembers_the_payee(
     household, monkeypatch
 ) -> None:
     said(monkeypatch, spent(50000, "दूधवाला", "other"))
-    (record,) = captured(household, monkeypatch, [50000])
+    (record,) = captured(household.started(), monkeypatch, [50000])
     household.say("दूधवाले को 500 दिए")
     assert household.tap("category") is None
     rows = listing(household)
@@ -145,7 +147,7 @@ def test_the_category_list_changes_a_saved_entry_and_remembers_the_payee(
 
 def test_a_typed_category_answers_the_open_list(household, monkeypatch) -> None:
     said(monkeypatch, spent(50000, "दूधवाला", "other"))
-    (record,) = captured(household, monkeypatch, [50000])
+    (record,) = captured(household.started(), monkeypatch, [50000])
     household.say("दूधवाले को 500 दिए")
     household.tap("category")
     monkeypatch.setattr(pilot.statement, "read_statements", MagicMock(side_effect=AssertionError))
@@ -157,7 +159,8 @@ def test_amount_on_a_saved_entry_corrects_it_and_shows_it_again(household, monke
     said(monkeypatch, spent(50000, "दूधवाला"))
     (record,) = captured(household, monkeypatch, [50000])
     household.say("दूधवाले को 500 दिए")
-    assert household.tap("amount") is None and household.texts()[-1] == hindi.CHANGE_ASK
+    assert household.tap("amount") is None
+    assert household.texts()[-1] == hindi.CHANGE_ASK.format(amount="₹500")
     assert household.say("450") is None
     assert household.session.get(Transaction, record).amount_minor == 45000
     assert household.texts()[-1].startswith(hindi.AMOUNT_CHANGED)

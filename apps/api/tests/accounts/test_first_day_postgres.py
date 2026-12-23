@@ -43,22 +43,35 @@ def last_receipt(pg, phone: Phone) -> WhatsAppReceipt:
         ).first()
 
 
-def test_the_first_free_entry_brings_the_trial_and_then_the_evening_offer(cleanup):  # noqa: F811
+def test_the_first_entry_only_asks_for_one_more_and_the_offers_come_later(cleanup):  # noqa: F811
+    """docs/day-two-round/contract.md: nothing competes with the first entry's question."""
     settings, pg, config = cleanup
     phone = Phone(pg, trial_signup(settings, evening_checkin_enabled=True), config, FIRST)
     assert phone.say("Hi FinBoy")
-    card, invite, ask = phone.say("milk 50")
-    assert card["buttons"] and invite["url_button"][0] == english.START_TRIAL_BUTTON
+    (first,) = phone.say("milk 50")
+    assert first["text"].endswith(english.FIRST_SAVED)
+    titles = [title for _, title in first["buttons"]]
+    assert titles == [english.UNDO, english.AMOUNT, english.ADD_MORE]
+    assert kinds(pg, last_receipt(pg, phone).id) == ["interactive"]
+    # "Add one more" says how, and the card it sits on still takes its other buttons.
+    (how,) = phone.tap([first], "more")
+    assert how["text"] == english.ADD_MORE_REPLY
+    second, ask = phone.say("bread 30")
+    assert [title for _, title in second["buttons"]][-1] == english.CATEGORY_BUTTON
     assert ask["text"] == english.EVENING_ASK
-    # The entry's card, Start My Free Trial in the offer slot, the check-in in the follow-up one.
-    assert kinds(pg, last_receipt(pg, phone).id) == ["interactive", "offer", "reminder"]
-    (second,) = phone.say("bread 30")  # offered once, never twice
-    assert second["buttons"] and english.EVENING_ASK not in second.get("text", "")
+    # The third entry brings the trial, in the offer slot; the check-in was offered already.
+    third, invite = phone.say("eggs 60")
+    assert third["buttons"] and invite["url_button"][0] == english.START_TRIAL_BUTTON
+    assert kinds(pg, last_receipt(pg, phone).id) == ["interactive", "offer"]
+    (fourth,) = phone.say("tea 10")  # each offer comes once
+    assert fourth["buttons"] and "url_button" not in fourth
+    (undone,) = phone.tap([first], "undo")
+    assert undone["buttons"][0][1] == english.PUT_BACK
 
 
 def test_a_list_in_one_message_is_one_free_entry(cleanup, monkeypatch):  # noqa: F811
     settings, pg, config = cleanup
-    phone = Phone(pg, trial_signup(settings), config, FIRST)
+    phone = Phone(pg, trial_signup(settings, whatsapp_trial_free_entries=2), config, FIRST)
     assert phone.say("Hi FinBoy")
     # The model splits a typed list; with no model here, the test hands over its reading.
     real = pilot.statement.read_statements
@@ -67,13 +80,18 @@ def test_a_list_in_one_message_is_one_free_entry(cleanup, monkeypatch):  # noqa:
         Statement("spent", 3000, None, "unknown", today_ist(), "groceries"),  # type: ignore[arg-type]
     ]
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: listed)
-    phone.say("milk 50, bread 30")
+    (both,) = phone.say("milk 50, bread 30")
+    titles = [title for _, title in both["buttons"]]
+    assert titles == [english.UNDO_ALL, english.FIX_ONE, english.ADD_MORE]
     monkeypatch.setattr(pilot.statement, "read_statements", real)
     with pg() as session:
         made = select(func.count()).select_from(Transaction)
         assert session.scalar(made.where(Transaction.user_id == phone.household())) == 2
-    (second,) = phone.say("eggs 60")
+    second, invite = phone.say("eggs 60")
     assert second["buttons"], "the two-item list was one entry, so this one is still free"
+    assert invite["url_button"][0] == english.START_TRIAL_BUTTON, (
+        "the last free one brings the card"
+    )
     (paused,) = phone.say("tea 10")
     assert paused["text"].startswith(english.FREE_ENTRIES_USED)
 

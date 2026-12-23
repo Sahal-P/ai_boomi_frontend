@@ -54,7 +54,7 @@ test.describe("while WhatsApp sign-up is open", () => {
     await expect(chat.getByText(/Put back\.\s*✅ Saved: ₹500 paid/)).toBeVisible();
 
     await chat.getByRole("button", { name: "Amount", exact: true }).last().click();
-    await expect(chat.getByText("Say or type the right amount. Like: 400")).toBeVisible();
+    await expect(chat.getByText("This is saved as ₹500. Send the right amount, like 400.")).toBeVisible();
     const field = page.getByRole("textbox", { name: "Message FinBoy the right amount" });
     await expect(field).toBeFocused();
     await field.fill("0");

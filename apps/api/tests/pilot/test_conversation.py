@@ -79,13 +79,10 @@ def test_yes_confirms_through_the_versioned_decision_and_offers_undo(household) 
     assert household.tap("yes") is None
     assert [request.action for request in household.decided] == ["confirm"]
     assert household.session.get(Transaction, record).status == "confirmed"
-    # Checked and saved: the same card as an entry saved at once.
+    # Checked and saved: the same card as an entry saved at once. It is the household's first.
     assert household.texts()[-1].startswith("✅ जोड़ दिया: ₹500 दिए")
-    assert [title for _, title in household.buttons()] == [
-        hindi.UNDO,
-        hindi.AMOUNT,
-        hindi.CATEGORY_BUTTON,
-    ]
+    titles = [title for _, title in household.buttons()]
+    assert titles == [hindi.UNDO, hindi.AMOUNT, hindi.ADD_MORE]
 
 
 def test_no_rejects_and_undo_brings_the_card_back(household) -> None:
@@ -245,11 +242,8 @@ def test_spoken_money_goes_through_the_pipeline_and_is_saved_at_once(
     assert recorded["line"].startswith("Rs. 500.00 paid to दूधवाले via cash on ")
     assert [request.action for request in household.decided] == ["confirm"]
     assert household.texts()[-1].startswith("✅ जोड़ दिया: ₹500 दिए")
-    assert [title for _, title in household.buttons()] == [
-        hindi.UNDO,
-        hindi.AMOUNT,
-        hindi.CATEGORY_BUTTON,
-    ]
+    titles = [title for _, title in household.buttons()]
+    assert titles == [hindi.UNDO, hindi.AMOUNT, hindi.ADD_MORE]
 
 
 def test_a_big_amount_is_checked_before_it_counts(household, monkeypatch) -> None:

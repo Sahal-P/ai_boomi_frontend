@@ -66,13 +66,14 @@ SIGN_IN_YES, CREATE_YES, LINK_YES = "✅ Yes, it's me", "✅ Yes, create it", "�
 # saved entry (FIRST_SAVED).
 WELCOME = (
     "Thank you! 🙏 Now just send me what you spend.\n"
-    "👉 Try it now: send *chai 20*\n"
+    "👉 What did you spend on last? Send it like *chai 20*\n"
     "🎤 Or say it in a voice note\n"
     "📸 A bill photo or UPI screenshot works too\n"
     "I'll save it at once and show you ✅"
 )
 WELCOME_SPEECH = (
-    "Thank you! Try it now: send chai twenty, or just say what you spent. I save it at once."
+    "Thank you! What did you spend on last? Send it like chai twenty, or just say it. "
+    "I save it at once."
 )
 # Someone with no entries yet who wrote "ok", "hi" or "how does this work"
 # (docs/first-day-round/contract.md).
@@ -84,13 +85,20 @@ HOW_TO = (
 )
 HOW_TO_SPEECH = "Just tell me what you spend, like chai twenty. I keep the account for you."
 FIRST_SAVED = (
-    "🎉 Your first entry is saved! Send each spend like this.\n"
-    'Send "this month" to see your month, or "food budget 5000" to set a budget.'
+    "🎉 Your first entry is saved! What else did you spend on today?\n"
+    "Send it the same way, like *bus 30*."
 )
+# "Add one more" on that first card (docs/day-two-round/contract.md).
+ADD_MORE = "➕ Add one more"
+ADD_MORE_REPLY = "✍️ What else did you spend on? Send it like *bus 30*, or say it."
+ADD_MORE_SPEECH = "What else did you spend on? Send it or say it, like bus thirty."
 EXPIRED = "This button doesn't work any more. Send a new message."
 CHANGED = "This record has already changed. Send a new message."
 UNDO_REFUSED = "This can't be undone now — something else changed after it."
-CHANGE_ASK = "✏️ Say or type the right amount. Like: 400"
+CHANGE_ASK = (
+    "✏️ This is saved as {amount}. Send the right amount, like 400.\n"
+    "If {amount} is right, just send your next spend."
+)
 CHANGE_ASK_SPEECH = "Say the right amount, like four hundred."
 AMOUNT_UNCLEAR_PREFIX = "I didn't get the amount."
 AMOUNT_UNCLEAR = f"{AMOUNT_UNCLEAR_PREFIX} Say or type just the amount, like: 400"
@@ -808,6 +816,16 @@ EVENING_NOTHING_REPLY = "👍 Noted. See you tomorrow!"
 WEEK_LESS, WEEK_MORE, WEEK_SAME = "{amount} less", "{amount} more", "the same"
 
 
+EVENING_DAILY = "🔔 Ask me daily"
+FIRST_EVENING_ASK = "🌙 What did you spend on today? Send it like *chai 20*, or say it."
+
+
+def first_evening(total: int, count: int) -> str:
+    """At 8 pm on a new household's first evening, once (docs/day-two-round/contract.md)."""
+    things = "thing" if count == 1 else "things"
+    return f"🌙 Today so far: {money(total)} on {count} {things}. Anything else today?"
+
+
 def evening(spent: str) -> str:
     """The check-in inside the 24-hour window; outside it the approved template says the same."""
     return (
@@ -852,7 +870,7 @@ START_TRIAL_MESSAGE = (
 # welcome leaves out photos, which wait for the trial.
 WELCOME_BEFORE_TRIAL = (
     "Thank you! 🙏 Now just send me what you spend.\n"
-    "👉 Try it now: send *chai 20*\n"
+    "👉 What did you spend on last? Send it like *chai 20*\n"
     "🎤 Or say it in a voice note\n"
     "I'll save it at once and show you ✅"
 )

@@ -433,7 +433,7 @@ def test_fresh_handset_rollout_only_changes_the_selected_signup(cleanup):
 @pytest.mark.parametrize(
     ("command", "words"), [("english", english), ("hindi", hindi), ("ml", malayalam)]
 )
-def test_direct_whatsapp_signup_saves_two_free_entries_before_the_trial(cleanup, command, words):
+def test_direct_whatsapp_signup_saves_five_free_entries_before_the_trial(cleanup, command, words):
     settings, pg, config = cleanup
     settings = trial_signup(settings)
     phone = Phone(pg, settings, config, FIRST)
@@ -446,38 +446,49 @@ def test_direct_whatsapp_signup_saves_two_free_entries_before_the_trial(cleanup,
     assert photo["url_button"][0] == words.START_TRIAL_BUTTON
     (statement,) = media(phone, "document")
     assert statement["text"] == words.START_TRIAL_MESSAGE
-    # The first entry is saved, and Start My Free Trial follows its card once.
-    card, invite = phone.say("milk 50")
+    # The first entry is saved and only asks for one more.
+    (card,) = phone.say("milk 50")
     assert card["buttons"] and words.FIRST_SAVED in card["text"]
     assert words.AUTOPAY_HINT not in card["text"]
-    assert invite["text"] == words.START_TRIAL_MESSAGE
+    (second,) = phone.say("bread 30")
+    assert second["buttons"] and words.FIRST_SAVED not in second["text"]
+    # Start My Free Trial follows the third one's card, once.
+    third, invite = phone.say("rice 90")
+    assert third["buttons"] and invite["text"] == words.START_TRIAL_MESSAGE
     label, url = invite["url_button"]
     assert label == words.START_TRIAL_BUTTON
     with pg() as session:
         assert links.read(session, settings, url.split("#", 1)[1]).user_id == phone.household()
-    (second,) = phone.say("bread 30")
-    assert second["buttons"] and words.FIRST_SAVED not in second["text"]
-    # The third waits for the trial, and says so.
+    # Correcting the third entry, or putting it back, isn't a new one: no second card.
+    assert phone.tap([third], "amount")
+    (fixed,) = phone.say("95")
+    (undone,) = phone.tap([fixed], "undo")
+    (back,) = phone.tap([undone], "putback")
+    assert back["buttons"] and "url_button" not in back
+    for free in ("soap 40", "tea 10"):
+        (saved,) = phone.say(free)
+        assert saved["buttons"] and "url_button" not in saved
+    # The sixth waits for the trial, and says so.
     (paused,) = phone.say("eggs 60")
     assert paused["text"] == words.FREE_ENTRIES_USED + "\n\n" + words.START_TRIAL_MESSAGE
     assert paused["url_button"][0] == words.START_TRIAL_BUTTON
     with pg() as session:
         household = phone.household()
         made = select(func.count()).select_from(Transaction).where(Transaction.user_id == household)
-        assert session.scalar(made) == 2
+        assert session.scalar(made) == 5
         assert plans.plan_for(session, settings, household).awaiting_trial
 
 
 def test_cards_still_take_fixes_after_the_free_entries(cleanup):
     settings, pg, config = cleanup
-    phone = Phone(pg, trial_signup(settings), config, FIRST)
+    phone = Phone(pg, trial_signup(settings, whatsapp_trial_free_entries=2), config, FIRST)
     assert phone.say("Hi FinBoy")
-    first, _invite = phone.say("milk 50")
-    (second,) = phone.say("bread 30")
+    (first,) = phone.say("milk 50")
+    second, _invite = phone.say("bread 30")  # with two free entries, the last one brings it
     (checkup,) = phone.say("this month")
     assert checkup["text"].startswith(english.FREE_ENTRIES_USED)
     (ask,) = phone.tap([second], "amount")
-    assert ask["text"] == english.CHANGE_ASK
+    assert ask["text"] == english.CHANGE_ASK.format(amount="₹30")
     (fixed,) = phone.say("40")
     assert "url_button" not in fixed and "40" in fixed["text"]
     (undone,) = phone.tap([first], "undo")
