@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily copy of yesterday's FinBoy log events
+
+[Timer]
+OnCalendar=*-*-* 00:20:00 UTC
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

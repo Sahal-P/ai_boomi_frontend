@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep 90 days of FinBoy's structured log events
+After=systemd-journald.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/finboy-logs
+UMask=0077
+LogsDirectory=finboy
+LogsDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
