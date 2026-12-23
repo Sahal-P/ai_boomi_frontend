@@ -6,7 +6,7 @@ import json
 import pytest
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.events import AdClick, ad_click, asked_language, parse_events
-from finboy.services.whatsapp.openers import opener
+from finboy.services.whatsapp.openers import kind
 
 from .conftest import payload
 
@@ -50,7 +50,24 @@ from .conftest import payload
     ],
 )
 def test_openers(text: str) -> None:
-    assert opener(text)
+    assert kind(text) is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # SCRUM-29's list
+        *(
+            (text, "ok")
+            for text in ("ok", "K", "okay", "Thanks", "thank you!", "👍", "👍🏽", "yes")
+        ),
+        *((text, "ok") for text in ("ശരി", "ഓക്കെ", "നന്ദി", "അതെ", "ठीक है", "धन्यवाद")),
+        *((text, "hello") for text in ("hi", "Hello FinBoy", "നമസ്കാരം", "नमस्ते", "ChatGPT")),
+        *((text, "help") for text in ("help", "how does this work?", "ഇത് എങ്ങനെ ഉപയോഗിക്കാം?")),
+    ],
+)
+def test_what_a_short_message_is(text: str, expected: str) -> None:
+    assert kind(text) == expected
 
 
 @pytest.mark.parametrize(
@@ -73,7 +90,7 @@ def test_openers(text: str) -> None:
     ],
 )
 def test_not_openers(text: str) -> None:
-    assert not opener(text)
+    assert kind(text) is None
 
 
 @pytest.mark.parametrize(

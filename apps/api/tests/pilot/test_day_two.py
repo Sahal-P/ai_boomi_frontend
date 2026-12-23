@@ -4,13 +4,17 @@ SQLite unit doubles; the whole first day runs on PostgreSQL in
 tests/accounts/test_first_day_postgres.py and test_premium_whatsapp_postgres.py."""
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
+from finboy.db.models.advisor import AdvisorMessage, AdvisorThread
 from finboy.db.models.ledger import Transaction
+from finboy.db.models.whatsapp import WhatsAppPrompt
 from finboy.services.ingestion.hindi_numbers import only_amount
-from finboy.services.whatsapp import english, hindi, malayalam, premium, replies
+from finboy.services.whatsapp import english, hindi, malayalam, pilot, premium, replies
 
 from .test_money_manager import captured, said, spent
 
@@ -62,6 +66,8 @@ def test_every_example_spend_reads_as_a_new_entry(words) -> None:
         words.HOW_TO,
         words.FIRST_SAVED,
         words.ADD_MORE_REPLY,
+        words.NEXT_SPEND,
+        words.FIRST_EVENING_ASK,
     )
     examples = [example for text in copy for example in re.findall(r"\*([^*]*\d[^*]*)\*", text)]
     assert len(examples) == len(copy)
@@ -111,3 +117,76 @@ def test_the_trial_card_follows_one_new_entry(monkeypatch, made, after, free, en
     )
     assert premium.invite(conversation) is sent  # type: ignore[arg-type]
     assert [call["offer"] for call in calls] == ([True] if sent else [])
+
+
+# Short messages from a household with entries (SCRUM-29).
+def with_entry(household, monkeypatch):
+    """A household that has saved an entry; its messages may no longer reach a model."""
+    household.started()
+    monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 1)
+    monkeypatch.setattr(pilot.statement, "read_statements", MagicMock(side_effect=AssertionError))
+    monkeypatch.setattr(pilot, "_advise", MagicMock(side_effect=AssertionError))
+    household.settings = household.settings.model_copy(update={"advisor_enabled": True})
+    return household
+
+
+@pytest.mark.parametrize(
+    ("text", "reply"),
+    [
+        ("ok", f"👍 {hindi.NEXT_SPEND}"),
+        ("धन्यवाद", f"👍 {hindi.NEXT_SPEND}"),
+        ("👍", f"👍 {hindi.NEXT_SPEND}"),
+        ("yes", f"👍 {hindi.NEXT_SPEND}"),
+        ("नमस्ते", f"👋 {hindi.NEXT_SPEND}"),
+        ("यह कैसे काम करता है?", hindi.HOW_TO),
+    ],
+)
+def test_short_messages_are_answered_without_a_model(household, monkeypatch, text, reply) -> None:
+    assert with_entry(household, monkeypatch).say(text) is None
+    assert household.texts()[-1] == reply
+
+
+def ask_said(household, text: str, *, ago: timedelta = timedelta(minutes=2)) -> None:
+    thread = AdvisorThread(id=uuid4(), user_id=household.user_id, channel="whatsapp")
+    household.session.add(thread)
+    household.session.flush()
+    household.session.add(
+        AdvisorMessage(
+            id=uuid4(),
+            thread_id=thread.id,
+            user_id=household.user_id,
+            role="assistant",
+            text=text,
+            created_at=datetime.now(UTC) - ago,
+        )
+    )
+    household.session.commit()
+
+
+def test_yes_answers_what_ask_just_asked(household, monkeypatch) -> None:
+    with_entry(household, monkeypatch)
+    household.session.query(WhatsAppPrompt).delete()
+    ask_said(household, "You spent ₹900 on food. Shall I set a food budget of ₹5,000?")
+    asked: list[str] = []
+    monkeypatch.setattr(
+        pilot.statement, "read_statements", lambda *_args: [pilot.statement.Statement("unclear")]
+    )
+    monkeypatch.setattr(pilot, "_advise", lambda _conversation, text: asked.append(text))
+    household.say("yes")
+    assert asked == ["yes"]
+
+
+@pytest.mark.parametrize("why", ["it asked nothing", "too long ago", "a card came since"])
+def test_ok_after_anything_else_gets_the_short_reply(household, monkeypatch, why) -> None:
+    with_entry(household, monkeypatch)
+    household.session.query(WhatsAppPrompt).delete()
+    question = "Shall I set a food budget of ₹5,000?"
+    if why == "it asked nothing":
+        ask_said(household, "You spent ₹900 on food this month.")
+    elif why == "too long ago":
+        ask_said(household, question, ago=timedelta(minutes=31))
+    else:
+        ask_said(household, question)
+        household.started()  # a saved entry's card, after the question
+    assert household.say("ok") is None
+    assert household.texts()[-1] == f"👍 {hindi.NEXT_SPEND}"

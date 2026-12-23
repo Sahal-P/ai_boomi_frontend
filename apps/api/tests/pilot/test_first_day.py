@@ -46,7 +46,8 @@ def test_a_spoken_opener_gets_it_in_the_language_it_was_said(household, monkeypa
     assert household.texts() == [malayalam.HOW_TO]
 
 
-def test_once_a_household_has_entries_an_opener_reads_as_before(household, monkeypatch):
+def test_once_a_household_has_entries_an_opener_asks_for_the_next_spend(household, monkeypatch):
+    # docs/day-two-round/contract.md (SCRUM-29); more in tests/pilot/test_day_two.py.
     monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 1)
     read: list[str] = []
     monkeypatch.setattr(
@@ -55,7 +56,7 @@ def test_once_a_household_has_entries_an_opener_reads_as_before(household, monke
         lambda text, *_args: read.append(text) or [Statement("unclear")],
     )
     household.say("ok")
-    assert read == ["ok"] and hindi.HOW_TO not in household.texts()
+    assert read == [] and household.texts() == [f"👍 {hindi.NEXT_SPEND}"]
 
 
 def test_a_language_asked_for_in_words_is_a_language_command():

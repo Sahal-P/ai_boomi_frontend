@@ -92,6 +92,9 @@ FIRST_SAVED = (
 ADD_MORE = "➕ Add one more"
 ADD_MORE_REPLY = "✍️ What else did you spend on? Send it like *bus 30*, or say it."
 ADD_MORE_SPEECH = "What else did you spend on? Send it or say it, like bus thirty."
+# After "ok", "thanks" or "hi" from a household with entries (docs/day-two-round/contract.md).
+NEXT_SPEND = "Send your next spend any time, like *bus 30*."
+NEXT_SPEND_SPEECH = "Send your next spend any time, like bus thirty."
 EXPIRED = "This button doesn't work any more. Send a new message."
 CHANGED = "This record has already changed. Send a new message."
 UNDO_REFUSED = "This can't be undone now — something else changed after it."

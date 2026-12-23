@@ -56,7 +56,7 @@ def test_everyday_chat_reaches_the_advisor_instead_of_i_didnt_understand(
     household, advised, monkeypatch
 ):
     monkeypatch.setattr(pilot.premium, "entries_made", lambda _conversation: 3)
-    household.say("namaste")
+    household.say("कल बारिश हुई")  # not a greeting: those get a short fixed reply
     assert len(advised) == 1 and hindi.UNCLEAR not in household.texts()
 
 

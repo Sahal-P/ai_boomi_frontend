@@ -19,13 +19,14 @@ from typing import Any, get_args
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from finboy.core.clock import today_ist
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.core.languages import Language
+from finboy.db.models.advisor import AdvisorMessage
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Commitment, EmailSource, SourceEvent, Transaction
 from finboy.db.models.money import PersonalCategory
@@ -448,13 +449,12 @@ def _handle(conversation: Conversation) -> str | None:
             return _new_personal(conversation, picking, name)
     if used_up is not None and fixing is None:
         return premium.show(conversation, paused=used_up)
-    if (
-        question.kind in {"text", "audio"}
-        and fixing is None
-        and openers.opener(text)
-        and premium.entries_made(conversation) == 0
-    ):
-        return _how_to(conversation)
+    short = openers.kind(text) if question.kind in {"text", "audio"} and fixing is None else None
+    if short is not None:
+        if premium.entries_made(conversation) == 0:
+            return _how_to(conversation)
+        if not _ask_waits(conversation):
+            return _short_reply(conversation, short)
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
         return _ask_item(conversation, bare)
@@ -628,10 +628,51 @@ def _learn(conversation: Conversation, reading: statement.Statement) -> None:
 
 
 def _how_to(conversation: Conversation) -> str | None:
-    """How FinBoy works, for a household with no entries yet whose message was an opener: "ok",
-    "hi", "FinBoy", "how does this work" (docs/first-day-round/contract.md)."""
+    """How FinBoy works: for a household with no entries yet whose message was an opener ("ok",
+    "hi", "FinBoy"), and for anyone who asks how this works (docs/first-day-round/contract.md)."""
     logger.info("diary.how_to", extra={"stage": conversation.question.kind})
     return _say(conversation, conversation.words.HOW_TO, conversation.words.HOW_TO_SPEECH)
+
+
+def _ask_waits(conversation: Conversation) -> bool:
+    """Whether the last thing FinBoy said was Ask asking something, in the past half hour: then
+    "yes" or "ok" is the answer, and Ask reads it."""
+    if not conversation.settings.advisor_enabled:
+        return False
+    session, binding = conversation.session, conversation.binding
+    last = session.execute(
+        select(AdvisorMessage.text, AdvisorMessage.created_at)
+        .where(
+            AdvisorMessage.user_id == binding.user_id,
+            AdvisorMessage.role == "assistant",
+            AdvisorMessage.created_at > datetime.now(UTC) - ASK_WAITS,
+        )
+        .order_by(AdvisorMessage.created_at.desc())
+        .limit(1)
+    ).first()
+    if last is None or "?" not in last.text[-200:]:
+        return False
+    # A card since then, like a saved entry's, is what "ok" is about. Ask's own cards aren't.
+    return not session.scalar(
+        select(
+            exists().where(
+                WhatsAppPrompt.binding_id == binding.id,
+                WhatsAppPrompt.created_at > last.created_at,
+                WhatsAppPrompt.purpose.not_in(["advisor_changes", "advisor_undo"]),
+            )
+        )
+    )
+
+
+def _short_reply(conversation: Conversation, kind: openers.Kind) -> str | None:
+    """ "ok", "thanks", 👍 or "hi" from a household with entries, answered at once with no model
+    call (docs/day-two-round/contract.md, SCRUM-29)."""
+    if kind == "help":
+        return _how_to(conversation)
+    logger.info("diary.short_reply", extra={"stage": kind})
+    words = conversation.words
+    mark = "👋" if kind == "hello" else "👍"
+    return _say(conversation, f"{mark} {words.NEXT_SPEND}", words.NEXT_SPEND_SPEECH)
 
 
 def _say(conversation: Conversation, text: str, spoken: str, error: str | None = None):
@@ -2295,6 +2336,8 @@ def _repeat(conversation: Conversation, prompt: WhatsAppPrompt, choice: str) -> 
 
 # Replies typed to a card (docs/whatsapp.md, "Dates and card replies"): "yes", "galat", "5 jan".
 CARD_WINDOW = timedelta(minutes=30)
+# How long "yes" or "ok" can still answer a question Ask asked.
+ASK_WAITS = timedelta(minutes=30)
 
 
 def _reply_to_card(
