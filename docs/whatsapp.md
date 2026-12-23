@@ -724,6 +724,19 @@ See `docs/evening-round/contract.md`.
   - On Sunday, the week's summary replaces it.
   - It is the only unasked message that day, and it pauses after 7 check-ins in a row get no reply.
 
+## Your own categories (2 December 2026)
+
+See `docs/personal-categories/contract.md`. It is behind `PERSONAL_CATEGORIES_ENABLED`.
+
+- **The list.** Category on a saved card shows up to 4 of the household's own names first, then at
+  least 5 main categories, with "Other" last, and says "Not here? Type a name, like: kuri". Any
+  older name can be typed.
+- **A new name.** A short name typed while the list is open (1 to 3 words, no digits, not a chat
+  reply like "ok", "sheri" or 👍) is saved on the record at once: "Saved as kuri, counted under
+  Other for now." A card then asks for its group for 24 hours, with "Not a category" last.
+- **At ten.** An 11th name opens a card to remove one; the new name is added after the tap.
+- **Next time.** The next entry from the same payee or item gets the name.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or

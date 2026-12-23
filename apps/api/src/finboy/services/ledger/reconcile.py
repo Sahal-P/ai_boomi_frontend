@@ -227,7 +227,11 @@ def correct_transaction(
     direction: str | None = None,
     kind: str | None = None,
     reason: str = "user_correction",
+    keep_personal: bool = False,
 ) -> None:
+    """Correct a record, keeping each change in its history. A new category takes away the
+    household's own name for the record (services/money/personal_categories.py), unless that
+    name is moving to the new group with it (`keep_personal`)."""
     if category is not None and category not in get_args(Category):
         raise ValueError("invalid_correction")
     if merchant is not None and (
@@ -255,6 +259,7 @@ def correct_transaction(
     item = _get(session, user_id, transaction_id)
     if item.status in {"merged", "rejected", "failed"}:
         raise ValueError("invalid_review_action")
+    before_category = item.category
     final_direction = changes.get("direction", item.direction)
     final_kind = changes.get("kind", item.kind)
     if (
@@ -277,6 +282,21 @@ def correct_transaction(
             changed_by="user",
         )
         setattr(item, field, value)
+    if (
+        item.personal_category_id is not None
+        and not keep_personal
+        and changes.get("category", before_category) != before_category
+    ):
+        revision(
+            session,
+            item,
+            "personal_category_id",
+            str(item.personal_category_id),
+            None,
+            reason=reason,
+            changed_by="user",
+        )
+        item.personal_category_id = None
     _lock_fields(session, item, set(changes), reason)
     item.updated_at = now_ist()
     session.flush()

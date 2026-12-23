@@ -10,6 +10,7 @@ import {
   MessageSquareText,
   ShieldCheck,
   Sparkles,
+  Tags,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -161,7 +162,7 @@ function GlassLookChoice() {
 
 /** Sources, Privacy & data, feedback, shortcuts, the glass look and sign-out: one menu everywhere. */
 function AccountItems({ signOut }: { signOut: ReturnType<typeof useGuardedSignOut> }) {
-  const { required, household, plan, advisor } = useHouseholdAccess();
+  const { required, household, plan, advisor, personalCategories } = useHouseholdAccess();
   // Feedback carries the screen it came from, as a path only (docs/feedback-round/contract.md).
   const pathname = usePathname();
   const feedback = pathname && pathname !== "/feedback" ? `/feedback?from=${encodeURIComponent(pathname)}` : "/feedback";
@@ -191,6 +192,13 @@ function AccountItems({ signOut }: { signOut: ReturnType<typeof useGuardedSignOu
           <Inbox aria-hidden="true" /> Sources
         </GuardedLink>
       </DropdownMenuItem>
+      {personalCategories && (
+        <DropdownMenuItem asChild className="min-h-11 px-2">
+          <GuardedLink href="/categories">
+            <Tags aria-hidden="true" /> Your categories
+          </GuardedLink>
+        </DropdownMenuItem>
+      )}
       {advisor && (
         <DropdownMenuItem asChild className="min-h-11 px-2">
           <GuardedLink href="/memory">

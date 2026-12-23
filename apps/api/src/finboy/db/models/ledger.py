@@ -155,6 +155,11 @@ class Transaction(Base):
     user_locked_fields: Mapped[list[str]] = mapped_column(
         ARRAY(Text), server_default=text("'{}'::text[]")
     )
+    # The household's own name for this record's category (services/money/personal_categories.py);
+    # `category` is then that name's group. Removing the name sets this to null.
+    personal_category_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("personal_categories.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

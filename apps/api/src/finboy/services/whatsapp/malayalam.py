@@ -313,10 +313,11 @@ def saved(
     category: str,
     today: date,
     budget: BudgetStatus | None,
+    own: str | None = None,
 ) -> tuple[str, str]:
     """ചേർത്തത് (എഴുതി) അതിന്റെ ശബ്ദരൂപവും."""
     verb = "കൊടുത്തു" if out else "കിട്ടി"
-    lines = [f"✅ ചേർത്തു: {money(amount_minor)} {verb}", f"🏷️ {label(category)}"]
+    lines = [f"✅ ചേർത്തു: {money(amount_minor)} {verb}", f"🏷️ {own or label(category)}"]
     if counterparty:
         lines.append(f"👤 {counterparty}")
     lines.append(f"📅 {day_label(day, today)}")
@@ -731,3 +732,51 @@ AUTOPAY_DIARY_PAUSED = (
     "Premium വീണ്ടും സജീവമാകുന്നത് വരെ നിങ്ങളുടെ WhatsApp ഡയറി താൽക്കാലികമായി നിർത്തിയിരിക്കുന്നു."
 )
 AUTOPAY_WELCOME = "WhatsApp ഡയറി 30 ദിവസം സൗജന്യം. തുടർന്ന് ഇവിടെ തുടരാൻ Premium മാസം ₹99."
+
+
+# Personal categories (docs/personal-categories/contract.md).
+CATEGORY_OWN_HINT = "ലിസ്റ്റിൽ ഇല്ലേ? ഒരു പേര് എഴുതൂ, ഉദാഹരണം: കുറി"
+PERSONAL_TIP = (
+    "💡 ടിപ്പ്: സ്ഥിരമായി പണം കൊടുക്കുന്ന കാര്യങ്ങൾക്കാണ് സ്വന്തം വിഭാഗം നല്ലത്, ഉദാഹരണം "
+    "കുറി, വേലക്കാരി; ഒറ്റത്തവണ കടകൾക്ക് വേണ്ട."
+)
+GROUP_OPEN, GROUP_SECTION = "ഗ്രൂപ്പ്", "ഗ്രൂപ്പുകൾ"
+NOT_A_CATEGORY = "✖️ വിഭാഗം അല്ല"
+DROP_OPEN, DROP_SECTION = "ഒന്ന് മാറ്റൂ", "നിങ്ങളുടെ വിഭാഗങ്ങൾ"
+
+
+def personal_saved(name: str, group: str) -> str:
+    return f"🏷️ {name} ആയി ചേർത്തു, ഇപ്പോൾ {group} എന്നതിൽ കണക്കാക്കുന്നു."
+
+
+def group_ask(name: str) -> str:
+    return f"{name} ഏത് ഗ്രൂപ്പിൽ കണക്കാക്കണം?"
+
+
+def group_set(name: str, group: str) -> str:
+    return f"🏷️ {name} ഇനി {group} എന്നതിൽ കണക്കാക്കും."
+
+
+def not_a_category(name: str, group: str) -> str:
+    return f"ശരി, {name} ഒരു വിഭാഗം അല്ല. എൻട്രി {group} എന്നതിൽത്തന്നെ."
+
+
+def group_expired(name: str, group: str) -> str:
+    return f"ഈ ചോദ്യത്തിന്റെ സമയം കഴിഞ്ഞു. {name} ഇപ്പോഴും {group} എന്നതിലാണ്; വെബ്സൈറ്റിൽ മാറ്റാം."
+
+
+def cap_reached(name: str) -> str:
+    return f"നിങ്ങൾക്ക് 10 സ്വന്തം വിഭാഗങ്ങളുണ്ട്. ഒന്ന് മാറ്റാൻ ടാപ്പ് ചെയ്യൂ, പകരം {name} ചേർക്കാം."
+
+
+def dropped(name: str) -> str:
+    return f"🗑️ {name} മാറ്റി."
+
+
+def dropped_retype(name: str) -> str:
+    return f"🗑️ {name} മാറ്റി. വീണ്ടും വിഭാഗം ബട്ടൺ അമർത്തി പുതിയ പേര് എഴുതൂ."
+
+
+def personal_changed(name: str, counterparty: str | None) -> str:
+    text = f"🏷️ വിഭാഗം {name} ആക്കി."
+    return text + (f" ഇനി {counterparty} ഇതിൽത്തന്നെ ചേർക്കും." if counterparty else "")

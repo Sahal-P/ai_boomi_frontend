@@ -15,6 +15,7 @@ from finboy.api.v1.health import router as health_router
 from finboy.api.v1.imports import router as imports_router
 from finboy.api.v1.memory import router as memory_router
 from finboy.api.v1.money import router as money_router
+from finboy.api.v1.personal_categories import router as personal_categories_router
 from finboy.api.v1.privacy import router as privacy_router
 from finboy.api.v1.readiness import router as readiness_router
 from finboy.api.v1.transactions import router as transactions_router
@@ -34,6 +35,7 @@ api_router.include_router(feedback_router)
 api_router.include_router(coach_router)
 api_router.include_router(money_router)
 api_router.include_router(budgets_router)
+api_router.include_router(personal_categories_router)
 api_router.include_router(transactions_router)
 api_router.include_router(entries_router)
 api_router.include_router(account_router)

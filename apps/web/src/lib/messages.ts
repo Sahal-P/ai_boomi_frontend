@@ -84,6 +84,9 @@ const byCode: Record<string, string> = {
   screenshot_too_large: "That picture is too large. Try a smaller screenshot.",
   feedback_not_found: "It was already deleted. Nothing changed.",
   media_unavailable: "The screenshot can't be loaded right now. Try again in a minute.",
+  category_name_invalid: "Use 1 to 3 words and up to 24 letters, without numbers. Nothing changed.",
+  category_name_taken: "You already have a category with that name. Nothing changed.",
+  category_not_found: "That category was already removed. Nothing changed.",
 };
 
 const byKind: Record<Problem["kind"], string> = {

@@ -122,7 +122,7 @@ class WhatsAppPrompt(Base):
             "purpose IN ('consent','confirm','change_amount','undo','due_paid','due_repeat',"
             "'reminder_opt_in','web_login','link','saved','pick_item','pick_category',"
             "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo',"
-            "'evening_opt_in','evening')",
+            "'evening_opt_in','evening','pick_group','drop_personal')",
             name="purpose",
         ),
         CheckConstraint("state IN ('open','answered','expired','superseded')", name="state"),

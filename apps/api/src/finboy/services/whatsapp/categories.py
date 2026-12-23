@@ -9,6 +9,7 @@ import unicodedata
 from typing import get_args
 
 from finboy.services.ingestion.types import Category
+from finboy.services.money.personal_categories import atomic_chillus
 from finboy.services.whatsapp import english, hindi, malayalam
 
 # Everyday words for a category besides its label. Ambiguous words (fees, diesel) are left out.
@@ -19,6 +20,8 @@ SYNONYMS: dict[Category, tuple[str, ...]] = {
         "restaurant",
         "tea",
         "chai",
+        "chaya",
+        "chaaya",
         "snacks",
         "swiggy",
         "zomato",
@@ -37,6 +40,11 @@ SYNONYMS: dict[Category, tuple[str, ...]] = {
         "vegetables",
         "sabzi",
         "milk",
+        "doodh",
+        "meen",
+        "മീൻ",
+        "pachakkari",
+        "pachakari",
         "राशन",
         "किराना",
         "सब्ज़ी",
@@ -129,8 +137,9 @@ SYNONYMS: dict[Category, tuple[str, ...]] = {
 
 
 def _words(text: str) -> str:
-    """Case-folded words joined by single spaces, padded so names match only whole words."""
-    folded = unicodedata.normalize("NFC", text).casefold()
+    """Case-folded words joined by single spaces, padded so names match only whole words.
+    Malayalam legacy chillus count as the atomic ones, so "മീൻ" matches however it is typed."""
+    folded = atomic_chillus(unicodedata.normalize("NFC", text)).casefold()
     kept = "".join(
         c if c.isalnum() or unicodedata.category(c).startswith("M") else " " for c in folded
     )

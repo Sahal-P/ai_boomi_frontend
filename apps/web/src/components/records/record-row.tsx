@@ -2,7 +2,8 @@ import Link from "next/link";
 import { RecordAmount, RecordGlyph, SourceTags } from "@/components/records/record-bits";
 import type { Transaction } from "@/lib/api/money";
 import { formatDay } from "@/lib/dates";
-import { categoryLabels, effectLabel, kindLabels, reasonFor, statusLabels } from "@/lib/labels";
+import { categoryText } from "@/lib/category-choice";
+import { effectLabel, kindLabels, reasonFor, statusLabels } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 /**
@@ -47,7 +48,7 @@ export function RecordRow({
         )}
         <span className="block text-sm font-semibold break-words">{row.merchant}</span>
         <span className="mt-0.5 block text-xs text-ink-soft">
-          {kindLabels[row.kind]} · {categoryLabels[row.category]} · {formatDay(row.occurred_at)}
+          {kindLabels[row.kind]} · {categoryText(row)} · {formatDay(row.occurred_at)}
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {row.status !== "confirmed" && !compact && (

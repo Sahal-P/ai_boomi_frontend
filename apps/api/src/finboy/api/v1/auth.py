@@ -93,6 +93,8 @@ class SessionView(BaseModel):
     advisor: bool = False
     # Its proactive coach (phase 3): Home's "For you"; off until released.
     coach: bool = False
+    # A household's own categories (docs/personal-categories/contract.md); off until released.
+    personal_categories: bool = False
 
 
 class Started(BaseModel):
@@ -174,6 +176,7 @@ def session_view(request: Request, session: DB) -> SessionView:
         plan=plan,
         advisor=settings.advisor_enabled,
         coach=settings.coach_active,
+        personal_categories=settings.personal_categories_enabled,
     )
 
 

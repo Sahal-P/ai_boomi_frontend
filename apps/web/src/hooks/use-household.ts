@@ -60,6 +60,7 @@ export function useHouseholdSession() {
     statementImport: view?.statement_import ?? false,
     advisor: view?.advisor ?? false,
     coach: view?.coach ?? false,
+    personalCategories: view?.personal_categories ?? false,
     plan: view?.plan ?? null,
     refresh,
     updatePlan,

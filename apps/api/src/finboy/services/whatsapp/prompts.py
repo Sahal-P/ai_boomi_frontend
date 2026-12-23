@@ -22,6 +22,9 @@ CHOICES = frozenset(
     | {"apply", "notnow"}
     # The evening check-in's offer and its own buttons (docs/evening-round/contract.md).
     | {"evening", "noevening", "addnow", "nothing", "stopevening"}
+    # A household's own names (own_1-own_10) and "Not a category" (personal categories).
+    | {f"own_{number}" for number in range(1, 11)}
+    | {"not_category"}
     | set(get_args(Category))
 )
 LIFETIME = {
@@ -46,6 +49,10 @@ LIFETIME = {
     # The one-time offer, and each evening check-in's Add now / Nothing today / Stop.
     "evening_opt_in": timedelta(days=30),
     "evening": timedelta(days=7),
+    # Which group a new household name counts under: a day, so people can still answer it;
+    # and which name to remove at the cap of ten (docs/personal-categories/contract.md).
+    "pick_group": timedelta(hours=24),
+    "drop_personal": timedelta(hours=1),
 }
 # Several messages of saved items may be open at once; each keeps its own Undo all / Fix one.
 # Every coach nudge's "Stop coaching" and every evening check-in's Stop keep working too, so
@@ -206,6 +213,7 @@ SAME_MESSAGE = timedelta(seconds=5)
 _CHOICES = frozenset(
     {"due_paid", "due_repeat", "reminder_opt_in", "pick_item", "pick_category"}
     | {"checkin_opt_in", "coach_opt_in", "advisor_changes", "advisor_undo"}
+    | {"pick_group", "drop_personal"}
 )
 
 

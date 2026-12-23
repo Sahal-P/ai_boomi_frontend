@@ -24,10 +24,13 @@ const fieldLabels: Record<string, string> = {
   review_reason: "Review reason",
   merged_into_id: "Merged into",
   user_locked_fields: "Fields you control",
+  personal_category_id: "Your category",
 };
 
-function value(field: string, raw: unknown): string {
+function value(field: string, raw: unknown, ownNames: ReadonlyMap<string, string>): string {
   if (raw === null || raw === undefined) return "Not set";
+  // Revisions keep the id; a name the household removed since has no label left.
+  if (field === "personal_category_id" && typeof raw === "string") return ownNames.get(raw) ?? "A removed category";
   if (field === "amount_minor" && typeof raw === "number") return formatMoney(raw);
   if (field === "occurred_at" && typeof raw === "string") return formatDay(raw);
   if (field === "category" && typeof raw === "string") return categoryLabels[raw as keyof typeof categoryLabels] ?? "Other";
@@ -44,10 +47,13 @@ export function RecordHistory({
   detail,
   busy,
   onUndo,
+  ownNames = new Map(),
 }: {
   detail: TransactionDetail;
   busy: boolean;
   onUndo: (decisionId: string) => void;
+  /** The household's own category names by id (docs/personal-categories/contract.md). */
+  ownNames?: ReadonlyMap<string, string>;
 }) {
   return (
     <section aria-label="History" className="space-y-4">
@@ -89,7 +95,8 @@ export function RecordHistory({
                   · {revision.changed_by === "user" ? "you" : "FinBoy"} · {formatDayTime(revision.changed_at)}
                 </span>
                 <p>
-                  {value(revision.field, revision.old_value)} → {value(revision.field, revision.new_value)}
+                  {value(revision.field, revision.old_value, ownNames)} →{" "}
+                  {value(revision.field, revision.new_value, ownNames)}
                 </p>
               </li>
             ))}

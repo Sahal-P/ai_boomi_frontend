@@ -10,6 +10,7 @@ from finboy.db.models.ledger import EmailSource, Transaction
 from finboy.db.models.mail import AuditEvent
 from finboy.db.models.whatsapp import WhatsAppBinding
 from finboy.main import create_app
+from finboy.services.money import merchants, personal_categories
 from sqlalchemy import select
 
 from .support import FIRST, Phone, settings_for, sign_in_with_whatsapp
@@ -213,3 +214,38 @@ def test_the_owner_cannot_delete_the_owner_household(world) -> None:
         response = owner.post("/api/v1/account/delete", json={"confirm": "DELETE"})
         assert response.status_code == 403
         assert response.json()["error"]["code"] == "owner_household"
+
+
+def test_quick_add_keeps_the_households_name_for_the_payee(world) -> None:
+    """Personal categories: a payee the household filed under its own name is saved under it."""
+    browser, phone = signed_in(world)
+    _, pg, _ = world
+    try:
+        with pg() as session:
+            kuri = personal_categories.create(session, phone.household(), "kuri", "investments")
+            merchants.learn(
+                session,
+                phone.household(),
+                "Kuri fund",
+                "investments",
+                personal_category_id=kuri.id,
+            )
+            session.commit()
+            kuri_id = kuri.id
+        saved = browser.post(
+            "/api/v1/entries",
+            json={
+                "kind": "spent",
+                "amount_minor": 50000,
+                "counterparty": "Kuri fund",
+                "category": "investments",
+                "day": today_ist().isoformat(),
+            },
+        )
+        assert saved.status_code == 200
+        detail = browser.get(f"/api/v1/transactions/{saved.json()['transaction_id']}").json()
+        record = detail["transaction"]
+        assert record["category"] == "investments"
+        assert record["personal_category"] == {"id": str(kuri_id), "name": "kuri"}
+    finally:
+        browser.__exit__(None, None, None)

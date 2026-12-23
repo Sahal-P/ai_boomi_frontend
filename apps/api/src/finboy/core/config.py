@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # a household hasn't written, with the week's summary in its place on Sundays. Off until the
     # human releases it; nothing is offered or sent while it is off.
     evening_checkin_enabled: bool = False
+    # Personal categories (docs/personal-categories/contract.md): a household names its own
+    # categories by typing them in WhatsApp's category list. Off until the human releases it;
+    # names made while it was on keep working, but no new ones are made and the web page hides.
+    personal_categories_enabled: bool = False
     # Approved templates (names only) for households outside WhatsApp's 24-hour window. Unset
     # means the check-in reaches only households that wrote in the last day; without the weekly
     # one, Sunday gets the usual check-in.

@@ -109,6 +109,9 @@ export const transactionSchema = baseTransactionSchema.extend({
   extraction_quality: z.enum(["complete", "partial"]),
   payment_verification: z.enum(["verified", "unverified", "failed"]),
   version: opaque,
+  /** The household's own name for the category (docs/personal-categories/contract.md); the record
+   * still counts under `category`, the name's group. Older servers don't send it. */
+  personal_category: z.object({ id: z.uuid(), name: z.string().min(1).max(100) }).nullable().default(null),
 });
 export type BaseTransaction = z.infer<typeof baseTransactionSchema>;
 export type Transaction = z.infer<typeof transactionSchema>;

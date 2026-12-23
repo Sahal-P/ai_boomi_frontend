@@ -25,12 +25,12 @@ from finboy.core.clock import now_ist
 from finboy.db.models.changes import RecordChangeSet
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
-from finboy.db.models.money import Budget, MerchantCategory
+from finboy.db.models.money import Budget, MerchantCategory, PersonalCategory
 from finboy.services.assistant.language import money
 from finboy.services.assistant.models import ChangeGroup, ChangeSetView
 from finboy.services.ledger.persist import refresh_links
 from finboy.services.ledger.reconcile import correct_transaction, revision
-from finboy.services.money import budgets
+from finboy.services.money import budgets, personal_categories
 from finboy.services.money.merchants import merchant_key
 from finboy.services.money.payees import SpendingCategory
 from finboy.services.privacy.audit import audit
@@ -553,6 +553,17 @@ def _payee(item: MerchantCategory | None) -> dict[str, str | None] | None:
     return None if item is None else {"category": item.category, "display_name": item.display_name}
 
 
+def _own(
+    session: Session, user_id: UUID, kept: str | None, category: str
+) -> PersonalCategory | None:
+    """The household's own category name a change took away, while it still exists under the
+    category Undo puts back (docs/personal-categories/contract.md)."""
+    if kept is None:
+        return None
+    found = personal_categories.get(session, user_id, UUID(kept))
+    return found if found is not None and found.category == category else None
+
+
 def _limit(session: Session, user_id: UUID, category: str) -> int | None:
     return session.scalar(
         select(Budget.limit_minor).where(Budget.user_id == user_id, Budget.category == category)
@@ -571,6 +582,7 @@ def _write(session: Session, user_id: UUID, found: Plan) -> tuple[dict, dict]:
         if item is None:
             continue
         before["records"][str(record_id)] = _fields(item)
+        own = item.personal_category_id
         correct_transaction(
             session,
             user_id=user_id,
@@ -580,6 +592,9 @@ def _write(session: Session, user_id: UUID, found: Plan) -> tuple[dict, dict]:
             merchant=values.get("merchant"),
             reason="advisor_change",
         )
+        if own is not None and item.personal_category_id is None:
+            # A new category took the household's own name away; Undo gives it back.
+            before.setdefault("names", {})[str(record_id)] = str(own)
         after["records"][str(record_id)] = _fields(item)
     for key, values in found.payees.items():
         payee = session.get(MerchantCategory, (user_id, key))
@@ -587,6 +602,11 @@ def _write(session: Session, user_id: UUID, found: Plan) -> tuple[dict, dict]:
         if payee is None:
             payee = MerchantCategory(user_id=user_id, merchant_key=key)
             session.add(payee)
+        own = payee.personal_category_id
+        if own is not None and values.get("category", payee.category) != payee.category:
+            # A payee's own name always counts under its category: a new one takes it away.
+            before.setdefault("payee_names", {})[key] = str(own)
+            payee.personal_category_id = None
         for name, value in values.items():
             setattr(payee, name, value)
         payee.updated_at = now_ist()
@@ -694,6 +714,9 @@ def undo(
                 skipped += 1
                 continue
             skipped += not _restore(item, old, after["records"][key], session)
+            own = _own(session, user_id, before.get("names", {}).get(key), item.category)
+            if own is not None and item.personal_category_id is None:
+                personal_categories.assign(session, item, own, reason="change_undone")
         for key, old in before.get("payees", {}).items():
             payee = session.get(MerchantCategory, (user_id, key))
             if payee is None or _payee(payee) != after["payees"][key]:
@@ -702,6 +725,9 @@ def undo(
                 session.delete(payee)
             else:
                 payee.category, payee.display_name = old["category"], old["display_name"]
+                own = _own(session, user_id, before.get("payee_names", {}).get(key), payee.category)
+                if own is not None:
+                    payee.personal_category_id = own.id
                 payee.updated_at = now_ist()
         for category, old in before.get("budgets", {}).items():
             if _limit(session, user_id, category) != after["budgets"][category]:

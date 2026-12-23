@@ -310,10 +310,11 @@ def saved(
     category: str,
     today: date,
     budget: BudgetStatus | None,
+    own: str | None = None,
 ) -> tuple[str, str]:
     """जोड़ी गई बात (लिखकर) और उसका बोला हुआ रूप।"""
     verb = "दिए" if out else "मिले"
-    lines = [f"✅ जोड़ दिया: {money(amount_minor)} {verb}", f"🏷️ {label(category)}"]
+    lines = [f"✅ जोड़ दिया: {money(amount_minor)} {verb}", f"🏷️ {own or label(category)}"]
     if counterparty:
         lines.append(f"👤 {counterparty}")
     lines.append(f"📅 {day_label(day, today)}")
@@ -719,3 +720,51 @@ TRIAL_CHECKOUT_BODY = (
 TRIAL_CHECKOUT_BUTTON = "प्रीमियम पाएं"
 AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
 AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"
+
+
+# Personal categories (docs/personal-categories/contract.md).
+CATEGORY_OWN_HINT = "यहाँ नहीं है? नाम लिखिए, जैसे: किटी"
+PERSONAL_TIP = (
+    "💡 टिप: अपनी श्रेणी उन चीज़ों के लिए बनाइए जिन पर बार-बार खर्च होता है, जैसे किटी या "
+    "कामवाली, एक बार की दुकान के लिए नहीं।"
+)
+GROUP_OPEN, GROUP_SECTION = "ग्रुप चुनें", "ग्रुप"
+NOT_A_CATEGORY = "✖️ श्रेणी नहीं है"
+DROP_OPEN, DROP_SECTION = "एक हटाएँ", "आपकी श्रेणियाँ"
+
+
+def personal_saved(name: str, group: str) -> str:
+    return f"🏷️ {name} में जोड़ा, अभी {group} में गिना है।"
+
+
+def group_ask(name: str) -> str:
+    return f"{name} को किस ग्रुप में गिनें?"
+
+
+def group_set(name: str, group: str) -> str:
+    return f"🏷️ {name} अब {group} में गिना जाएगा।"
+
+
+def not_a_category(name: str, group: str) -> str:
+    return f"ठीक है, {name} श्रेणी नहीं है। एंट्री {group} में ही रहेगी।"
+
+
+def group_expired(name: str, group: str) -> str:
+    return f"यह सवाल पुराना हो गया। {name} {group} में ही है; वेबसाइट पर बदल सकते हैं।"
+
+
+def cap_reached(name: str) -> str:
+    return f"आपकी 10 अपनी श्रेणियाँ हैं। एक हटाने के लिए टैप करें, उसकी जगह {name} जुड़ेगा।"
+
+
+def dropped(name: str) -> str:
+    return f"🗑️ {name} हटा दिया।"
+
+
+def dropped_retype(name: str) -> str:
+    return f"🗑️ {name} हटा दिया। फिर से श्रेणी बटन दबाकर नया नाम लिखिए।"
+
+
+def personal_changed(name: str, counterparty: str | None) -> str:
+    text = f"🏷️ श्रेणी बदलकर {name} कर दी।"
+    return text + (f" अगली बार {counterparty} भी इसी में जाएगा।" if counterparty else "")

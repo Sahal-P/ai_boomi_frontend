@@ -1,13 +1,23 @@
-"""Household money settings: monthly budgets and the categories it chose for payees.
+"""Household money settings: monthly budgets, the categories it chose for payees and the
+categories it named itself.
 
 docs/money-manager-round/contract.md. Both are set by the household itself; neither stores message
 text. Erasure removes them with the household's records (services/accounts/households.py).
 """
 
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finboy.db.base import Base
@@ -64,4 +74,40 @@ class MerchantCategory(Base):
     merchant_key: Mapped[str] = mapped_column(Text, primary_key=True)
     category: Mapped[str | None] = mapped_column(Text)
     display_name: Mapped[str | None] = mapped_column(Text)
+    # The household's own name for this payee's entries; `category` is then that name's group.
+    personal_category_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("personal_categories.id", ondelete="SET NULL"), index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PersonalCategory(Base):
+    """A category a household named itself ("kuri"), counted under one main category, its group.
+
+    docs/personal-categories/contract.md: created on WhatsApp, renamed, regrouped or removed on the
+    website, at most ten per household. Removing one leaves its records under their group.
+    """
+
+    __tablename__ = "personal_categories"
+    __table_args__ = (
+        CheckConstraint(f"category IN ({CATEGORIES})", name="category"),
+        CheckConstraint("number BETWEEN 1 AND 10", name="number"),
+        CheckConstraint("length(name) BETWEEN 1 AND 24", name="name"),
+        CheckConstraint("length(name_key) BETWEEN 1 AND 48", name="name_key"),
+        UniqueConstraint("user_id", "number", name="uq_personal_categories_user_number"),
+        UniqueConstraint("user_id", "name_key", name="uq_personal_categories_user_name"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # 1-10, stable while the name exists: WhatsApp list rows carry it as `own_<number>`.
+    number: Mapped[int] = mapped_column(SmallInteger)
+    name: Mapped[str] = mapped_column(Text)
+    # services/money/personal_categories.key: NFC, atomic chillus, case-folded.
+    name_key: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    last_used_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

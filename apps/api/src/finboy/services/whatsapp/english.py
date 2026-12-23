@@ -322,10 +322,11 @@ def saved(
     category: str,
     today: date,
     budget: BudgetStatus | None,
+    own: str | None = None,
 ) -> tuple[str, str]:
     """A saved entry (text) and its spoken twin."""
     verb = "paid" if out else "received"
-    lines = [f"✅ Saved: {money(amount_minor)} {verb}", f"🏷️ {label(category)}"]
+    lines = [f"✅ Saved: {money(amount_minor)} {verb}", f"🏷️ {own or label(category)}"]
     if counterparty:
         lines.append(f"👤 {counterparty}")
     lines.append(f"📅 {day_label(day, today)}")
@@ -779,3 +780,53 @@ AUTOPAY_DIARY_PAUSED = "Your WhatsApp diary is paused until Premium is active ag
 AUTOPAY_WELCOME = (
     "Your WhatsApp diary is free for 30 days. After that, continue here with Premium at ₹99/month."
 )
+
+
+# Personal categories (docs/personal-categories/contract.md).
+CATEGORY_OWN_HINT = "Not here? Type a name, like: kuri"
+PERSONAL_TIP = (
+    "💡 Tip: own categories work best for things you pay often, like kuri or maid, "
+    "not one-off shops."
+)
+GROUP_OPEN, GROUP_SECTION = "Choose group", "Groups"
+NOT_A_CATEGORY = "✖️ Not a category"
+DROP_OPEN, DROP_SECTION = "Remove one", "Your categories"
+
+
+def personal_saved(name: str, group: str) -> str:
+    return f"🏷️ Saved as {name}, counted under {group} for now."
+
+
+def group_ask(name: str) -> str:
+    return f"Which group should {name} count under?"
+
+
+def group_set(name: str, group: str) -> str:
+    return f"🏷️ {name} now counts under {group}."
+
+
+def not_a_category(name: str, group: str) -> str:
+    return f"OK, {name} isn't a category. The entry stays under {group}."
+
+
+def group_expired(name: str, group: str) -> str:
+    return (
+        f"That question has expired. {name} stays under {group}; you can change it on the website."
+    )
+
+
+def cap_reached(name: str) -> str:
+    return f"You have 10 own categories. Tap one to remove it and add {name} instead."
+
+
+def dropped(name: str) -> str:
+    return f"🗑️ Removed {name}."
+
+
+def dropped_retype(name: str) -> str:
+    return f"🗑️ Removed {name}. Tap Category again and type the new name."
+
+
+def personal_changed(name: str, counterparty: str | None) -> str:
+    text = f"🏷️ Changed to {name}."
+    return text + (f" Next time, {counterparty} goes there too." if counterparty else "")

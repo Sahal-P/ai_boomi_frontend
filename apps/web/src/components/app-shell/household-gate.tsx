@@ -42,6 +42,7 @@ export function HouseholdGate({ children }: { children: ReactNode }) {
         statementImport: session.statementImport,
         advisor: session.advisor,
         coach: session.coach,
+        personalCategories: session.personalCategories,
         plan: session.plan,
         refresh: session.refresh,
         updatePlan: session.updatePlan,

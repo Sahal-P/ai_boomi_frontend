@@ -19,7 +19,7 @@ from finboy.services.accounts.households import remove_household_data
 from finboy.services.advisor import changes as record_changes
 from finboy.services.advisor.changes import Change
 from finboy.services.ledger.reconcile import correct_transaction, set_review_status
-from finboy.services.money import budgets, merchants
+from finboy.services.money import budgets, merchants, personal_categories
 from finboy.services.money.engine import PeriodSpec, money_summary
 from finboy.services.ux.state import TaskError, data_version
 from sqlalchemy import func, select
@@ -233,6 +233,31 @@ def test_one_undo_puts_everything_back_including_what_was_remembered(session: Se
     with pytest.raises(TaskError) as refused:
         record_changes.undo(session, user_id=user.id, change_set_id=row.id)
     assert refused.value.code == "changes_closed"  # Undo runs once
+
+
+def test_a_change_takes_own_names_away_and_undo_gives_them_back(session: Session) -> None:
+    """docs/personal-categories/contract.md: an own name always counts under its group."""
+    user = household(session)
+    kuri = personal_categories.create(session, user.id, "kuri", "investments")
+    row = record(session, user, "Kuri fund", 50000, category="investments")
+    row.personal_category_id = kuri.id
+    merchants.learn(session, user.id, "Kuri fund", "investments", personal_category_id=kuri.id)
+    session.commit()
+    change = proposal(
+        session, user, [Change(type="payee_category", payee="Kuri fund", category="family_events")]
+    )
+    record_changes.apply(session, user_id=user.id, change_set_id=change.id)
+    payee = session.get(MerchantCategory, (user.id, "kuri fund"))
+    session.refresh(row)
+    assert (row.category, row.personal_category_id) == ("family_events", None)
+    assert (payee.category, payee.personal_category_id) == ("family_events", None)
+
+    undone = record_changes.undo(session, user_id=user.id, change_set_id=change.id)
+    assert (undone.state, undone.skipped) == ("undone", 0)
+    session.refresh(row)
+    session.refresh(payee)
+    assert (row.category, row.personal_category_id) == ("investments", kuri.id)
+    assert (payee.category, payee.personal_category_id) == ("investments", kuri.id)
 
 
 def test_undo_leaves_whatever_changed_since(session: Session) -> None:

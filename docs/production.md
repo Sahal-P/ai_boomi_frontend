@@ -1037,3 +1037,31 @@ names remain.
   finboy-evening.timer` stops the job.
 - Migration `0026` downgrades by removing pending evening cards and offer deliveries.
 
+## Own categories release
+
+`feat/finboy-own-categories` ([contract](personal-categories/contract.md)) adds:
+- migration `0028_personal_categories`: the `personal_categories` table, a nullable
+  `personal_category_id` on transactions and payee memory, and two card purposes;
+- the personal categories API, names on web records and the "Your categories" page;
+- own names in WhatsApp's category list, behind `PERSONAL_CATEGORIES_ENABLED` (default false).
+
+**Release** (with the human's approval at the time):
+1. Backend first: a validated backup, `alembic upgrade head` for `0028`, a drift check, switch and
+   health. While the flag is off, WhatsApp is unchanged and the web hides the page.
+2. Push main. Web paths changed, so "FinBoy fast deploy" builds the web once the API digest gate
+   sees production's API.
+3. After a native read of the Hindi and Malayalam lines, set `PERSONAL_CATEGORIES_ENABLED=true` in
+   `/etc/finboy/production.env` and restart `finboy.service` only.
+
+**Check** on a household you control (the owner's):
+- open Category on a saved entry and type "kuri": the reply says "counted under … for now" and the
+  group card follows; choose Savings;
+- "kuri 500" saves as kuri;
+- the web shows "kuri (Investments)" on the record, and "Your categories" renames it.
+
+**Rollback:**
+- `PERSONAL_CATEGORIES_ENABLED=false` stops new names and hides the page at once. Records keep
+  their names and groups.
+- Migration `0028` downgrades by removing open group and remove cards and every name. Records and
+  payees keep their main category.
+

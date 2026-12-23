@@ -19,6 +19,7 @@ from finboy.db.models.ledger import (
     Transaction,
     TransactionStatus,
 )
+from finboy.db.models.money import PersonalCategory
 from finboy.services.ux.state import Coverage, coverage, data_version, lock_snapshot
 
 
@@ -69,6 +70,13 @@ class CommitmentView(BaseModel):
     uncertain: bool = False
 
 
+class PersonalCategoryRef(BaseModel):
+    """The household's own name for a record's category (docs/personal-categories/contract.md)."""
+
+    id: UUID
+    name: str
+
+
 class TransactionView(BaseModel):
     id: UUID
     direction: Literal["in", "out"]
@@ -108,6 +116,7 @@ class TransactionView(BaseModel):
     linked_transaction_id: UUID | None = None
     merged_into_id: UUID | None = None
     dataset: Literal["household", "demo", "quarantined"] = "household"
+    personal_category: PersonalCategoryRef | None = None
     source_modes: list[
         Literal[
             "gmail",
@@ -546,9 +555,24 @@ def transaction_views(
         )
     ):
         sources.setdefault(event.transaction_id, []).append((event, source))
+    named = {row.personal_category_id for row in rows if row.personal_category_id}
+    personal = (
+        {
+            found.id: PersonalCategoryRef(id=found.id, name=found.name)
+            for found in session.scalars(
+                select(PersonalCategory).where(
+                    PersonalCategory.user_id == user_id, PersonalCategory.id.in_(named)
+                )
+            )
+        }
+        if named
+        else {}
+    )
     result = []
     for row in rows:
         item = transaction_view(row)
+        if row.personal_category_id is not None:
+            item.personal_category = personal.get(row.personal_category_id)
         pairs = [
             (e, s)
             for e, s in sources.get(row.id, [])

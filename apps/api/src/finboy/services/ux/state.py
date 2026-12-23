@@ -46,6 +46,13 @@ class TaskError(Exception):
         # Changes the advisor proposed (docs/advisor-edits-round/contract.md).
         "changes_expired": (409, "These changes have expired. Nothing was changed; ask again."),
         "changes_closed": (409, "These changes were already applied, undone or dismissed."),
+        # A household's own categories (docs/personal-categories/contract.md).
+        "category_not_found": (404, "This category is no longer available."),
+        "category_name_invalid": (
+            422,
+            "Use 1 to 3 words and up to 24 letters, without numbers.",
+        ),
+        "category_name_taken": (409, "You already have a category with this name."),
         "changes_unavailable": (
             409,
             "Changes from Ask are switched off right now. Nothing was changed.",

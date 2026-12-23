@@ -11,11 +11,14 @@ import { RecordEvidence } from "@/components/records/record-evidence";
 import { RecordHistory } from "@/components/records/record-history";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHouseholdAccess } from "@/components/app-shell/household-context";
 import { useRecord, type DecisionOutcome } from "@/hooks/use-record";
+import { useResource } from "@/hooks/use-resource";
+import { listPersonalCategories } from "@/lib/api/personal-categories";
 import type { DecisionRequest } from "@/lib/api/transactions";
 import { formatDayTime } from "@/lib/dates";
+import { categoryText } from "@/lib/category-choice";
 import {
-  categoryLabels,
   effectLabel,
   extractionLabel,
   kindLabels,
@@ -92,6 +95,12 @@ export function RecordDecision({
   showUndo?: boolean;
 }) {
   const record = useRecord(id);
+  // The household's own categories, for the category choice and the history's names.
+  const { personalCategories } = useHouseholdAccess();
+  const names = useResource(personalCategories ? "personal-categories" : null, (signal) =>
+    listPersonalCategories(signal),
+  );
+  const personal = names.data?.enabled ? names.data.items : [];
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [dirty, setDirty] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -147,6 +156,8 @@ export function RecordDecision({
 
   const tx = detail.transaction;
   const reason = reasonFor(tx);
+  const ownNames = new Map(personal.map((item) => [item.id, item.name]));
+  if (tx.personal_category) ownNames.set(tx.personal_category.id, tx.personal_category.name);
   const needsReview = tx.status === "needs_review";
   const quarantined = tx.dataset === "quarantined";
   const editable = !quarantined && (needsReview || tx.status === "confirmed");
@@ -193,7 +204,7 @@ export function RecordDecision({
           <RecordAmount row={tx} />
         </p>
         <p className="mt-1 text-sm text-ink-soft">
-          {kindLabels[tx.kind]} · {categoryLabels[tx.category]} · {formatDayTime(tx.occurred_at)}
+          {kindLabels[tx.kind]} · {categoryText(tx)} · {formatDayTime(tx.occurred_at)}
         </p>
         <p className="mt-1 text-xs font-medium text-ink-soft">{effectLabel(tx)}</p>
       </header>
@@ -265,6 +276,7 @@ export function RecordDecision({
           busy={busy}
           onSubmit={onSubmit}
           onDirtyChange={handleDirty}
+          personal={personal}
         />
         {needsReview && !quarantined && (
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
@@ -332,6 +344,7 @@ export function RecordDecision({
       <RecordHistory
         detail={detail}
         busy={busy}
+        ownNames={ownNames}
         onUndo={(decisionId) =>
           void record.undo(decisionId, detail.version).then((result) => {
             if (result) setMessage("Undone. The record is back the way it was.");

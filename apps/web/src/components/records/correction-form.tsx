@@ -7,11 +7,12 @@ import {
   inputPaise,
   kinds,
   rupeeInput,
-  type Category,
   type Kind,
   type Transaction,
 } from "@/lib/api/money";
+import type { PersonalCategory } from "@/lib/api/personal-categories";
 import type { Correction } from "@/lib/api/transactions";
+import { categoryChoice, categoryCorrection, ownOptions } from "@/lib/category-choice";
 import { istDate, withIstDate } from "@/lib/dates";
 import { readDraft, writeDraft, type CorrectionDraft } from "@/lib/drafts";
 import { categoryLabels, kindLabels } from "@/lib/labels";
@@ -25,7 +26,7 @@ export function draftFrom(tx: Transaction): CorrectionDraft {
   return {
     merchant: tx.merchant,
     amount: rupeeInput(tx.amount_minor),
-    category: tx.category,
+    category: categoryChoice(tx),
     date: istDate(tx.occurred_at),
     direction: tx.direction,
     kind: tx.kind,
@@ -63,7 +64,7 @@ function changes(tx: Transaction, draft: CorrectionDraft, amount: number | null)
   const result: Correction = {};
   if (draft.merchant.trim() !== tx.merchant) result.merchant = draft.merchant.trim();
   if (amount !== null && amount !== tx.amount_minor) result.amount_minor = amount;
-  if (draft.category !== tx.category) result.category = draft.category as Category;
+  Object.assign(result, categoryCorrection(tx, draft.category));
   if (draft.date !== istDate(tx.occurred_at)) result.occurred_at = withIstDate(tx.occurred_at, draft.date);
   if (draft.direction !== tx.direction) result.direction = draft.direction;
   if (draft.kind !== tx.kind) result.kind = draft.kind as Kind;
@@ -83,6 +84,7 @@ export function CorrectionForm({
   busy,
   onSubmit,
   onDirtyChange,
+  personal = [],
 }: {
   tx: Transaction;
   editable: boolean;
@@ -90,6 +92,8 @@ export function CorrectionForm({
   busy: boolean;
   onSubmit: FormSubmit;
   onDirtyChange: (dirty: boolean) => void;
+  /** The household's own categories; empty while they are off. */
+  personal?: readonly PersonalCategory[];
 }) {
   const baseline = useMemo(() => draftFrom(tx), [tx]);
   const [draft, setDraft] = useState<CorrectionDraft>(() => readDraft(tx.id) ?? baseline);
@@ -107,6 +111,10 @@ export function CorrectionForm({
   const dirty = (Object.keys(baseline) as (keyof CorrectionDraft)[]).some((key) => draft[key] !== baseline[key]);
   const { errors, amount } = validate(draft, baseline);
   const invalid = Object.keys(errors).length > 0;
+  const own = ownOptions(tx, personal);
+  const mainOptions = categories.map((value) => (
+    <option key={value} value={value}>{categoryLabels[value]}</option>
+  ));
 
   useEffect(() => {
     setUnsaved(`record:${tx.id}`, dirty);
@@ -211,9 +219,18 @@ export function CorrectionForm({
         <div className="sm:col-span-2">
           <label htmlFor={ids.category} className="text-xs font-semibold">Category</label>
           <select id={ids.category} value={draft.category} onChange={(event) => update("category", event.target.value)} className={selectClass}>
-            {categories.map((value) => (
-              <option key={value} value={value}>{categoryLabels[value]}</option>
-            ))}
+            {own.length ? (
+              <>
+                <optgroup label="Your categories">
+                  {own.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Main categories">{mainOptions}</optgroup>
+              </>
+            ) : (
+              mainOptions
+            )}
           </select>
         </div>
       </fieldset>

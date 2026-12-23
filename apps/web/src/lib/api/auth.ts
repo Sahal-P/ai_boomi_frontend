@@ -38,6 +38,8 @@ export const sessionSchema = z.object({
   advisor: z.boolean().default(false),
   // Its proactive coach (phase 3): Home's "For you"; off until released.
   coach: z.boolean().default(false),
+  // A household's own categories (docs/personal-categories/contract.md); off until released.
+  personal_categories: z.boolean().default(false),
   /** FinBoy Premium; null while billing is off, when every household has everything. */
   plan: planSchema.nullable().default(null),
 });

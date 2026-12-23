@@ -115,6 +115,8 @@ export const getMergeCandidates = (id: string, signal?: AbortSignal) =>
 
 export type Correction = {
   category?: Category;
+  /** A household's own category, or null to take it away (docs/personal-categories/contract.md). */
+  personal_category_id?: string | null;
   merchant?: string;
   amount_minor?: number;
   occurred_at?: string;

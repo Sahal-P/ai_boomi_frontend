@@ -460,3 +460,19 @@ stays false until the human releases it and decides on the three templates Meta 
 MARKETING. Nothing new is stored but dates, kinds and delivery states; logs carry kinds and
 outcomes only.
 
+## Own categories round — 2 December 2026
+
+From main 918d856 the human asked for category choice that is dynamic and customisable, but simple
+(Jira SCRUM-16), on WhatsApp and the web's records:
+- A household types its own name ("kuri") in WhatsApp's category list. The record takes it at once,
+  counted under a main category the household then chooses, and payee memory keeps it.
+- The list keeps at most 4 own names, so main categories stay. At the cap of 10, a card removes one.
+- The web shows names on records, offers them in the correction form, and renames, regroups or
+  removes them on "Your categories".
+
+Reports, budgets, totals, Ask and triage stay by main category. `docs/personal-categories/contract.md`
+records it. One agent on feat/finboy-own-categories, loopback 8061/3061, disposable finboy_signup,
+migration `0028_personal_categories`. `PERSONAL_CATEGORIES_ENABLED` stays false until the human
+releases it after a native read of the Hindi and Malayalam lines. Names are household data: never
+logged or shown to admins.
+

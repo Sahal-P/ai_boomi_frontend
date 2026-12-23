@@ -186,7 +186,11 @@ class _Ledger:
 
 
 def _new_transaction(
-    user_id: UUID, event: Event, category: Category, possible: Transaction | None
+    user_id: UUID,
+    event: Event,
+    category: Category,
+    possible: Transaction | None,
+    personal_category_id: UUID | None = None,
 ) -> Transaction:
     confidence = confidence_for(event, trusted=True, statement=True)
     status, reason = confidence.status, confidence.review_reason
@@ -205,6 +209,7 @@ def _new_transaction(
         currency="INR",
         merchant=normalize_merchant(event.merchant) or "Unknown",
         category=category,
+        personal_category_id=personal_category_id,
         occurred_at=event.occurred_at,
         reference_id=event.reference_id,
         payment_instrument=event.payment_instrument,
@@ -291,7 +296,10 @@ def save_statement(
         if key in known:
             counts["already"] += 1
             continue
-        category = row_category(row, memory.category(row.name))
+        remembered = memory.category(row.name)
+        category = row_category(row, remembered)
+        # The household's own name for the payee, when its group is the category used.
+        personal = memory.personal_category(row.name) if category == remembered else None
         event = row_event(row, category)
         source = EmailSource(
             id=uuid4(),
@@ -344,7 +352,7 @@ def save_statement(
         possible = (
             ledger.transactions[repeat] if repeat is not None else first.get(":".join(base[:4]))
         )
-        transaction = _new_transaction(user_id, event, category, possible)
+        transaction = _new_transaction(user_id, event, category, possible, personal)
         # Matching keeps the statement's own name; only the new record takes the chosen one.
         renamed = memory.name(row.name)
         if renamed is not None:

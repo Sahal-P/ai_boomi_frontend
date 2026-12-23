@@ -114,6 +114,14 @@ Human comprehension remains a separate acceptance session.
   `{updated,data_version}`. The session adds `statement_import:boolean`. Record search `q`
   ignores spaces.
 
+- v1.4.0 own categories (2 December 2026, [contract](../personal-categories/contract.md)), additive:
+  `GET /personal-categories` => `{enabled,limit,items:[{id,name,category}]}`; `PATCH
+  /personal-categories/{id}` `{name?,category?}` (at least one) => `{id,name,category}`; `DELETE
+  /personal-categories/{id}` => 204. Errors `category_not_found` 404, `category_name_invalid` 422,
+  `category_name_taken` 409. Transaction views add `personal_category:{id,name}|null`; a
+  correction adds `personal_category_id:UUID|null` (with an id, the category becomes the name's
+  group; null takes the name away). The session adds `personal_categories:boolean`.
+
 ## AI assistant clarification — 24 October 2026
 
 The human authorized real AI understanding and contextual responses after a consumer

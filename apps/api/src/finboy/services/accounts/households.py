@@ -32,7 +32,7 @@ from finboy.db.models.ledger import (
     TransactionRevision,
 )
 from finboy.db.models.mail import ImportRun, MailConnection, OAuthState
-from finboy.db.models.money import Budget, MerchantCategory
+from finboy.db.models.money import Budget, MerchantCategory, PersonalCategory
 from finboy.db.models.statements import StatementImport
 from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppPrompt
 from finboy.services.accounts import visits
@@ -170,6 +170,10 @@ def remove_household_data(
     remove("budgets", delete(Budget).where(Budget.user_id == user_id))
     remove(
         "merchant_categories", delete(MerchantCategory).where(MerchantCategory.user_id == user_id)
+    )
+    # The categories the household named itself (docs/personal-categories/contract.md).
+    remove(
+        "personal_categories", delete(PersonalCategory).where(PersonalCategory.user_id == user_id)
     )
     session.execute(update(User).where(User.id == user_id).values(monthly_savings_goal_minor=None))
     remove("review_decisions", delete(ReviewDecision).where(ReviewDecision.user_id == user_id))

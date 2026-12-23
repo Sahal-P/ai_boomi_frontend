@@ -68,6 +68,9 @@ class Correction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: Category | None = None
+    # A household's own category name (docs/personal-categories/contract.md): the record moves
+    # to its group. A correction that sets only `category` takes the name away.
+    personal_category_id: UUID | None = None
     merchant: str | None = Field(default=None, min_length=1, max_length=160, strict=True)
     amount_minor: int | None = Field(default=None, gt=0, le=10**14, strict=True)
 
@@ -107,8 +110,10 @@ class Correction(BaseModel):
 
     @model_validator(mode="after")
     def has_correction(self) -> Correction:
+        # `personal_category_id: null` takes a household name away; every other field needs a value.
         if not self.model_fields_set or any(
-            getattr(self, field) is None for field in self.model_fields_set
+            getattr(self, field) is None
+            for field in self.model_fields_set - {"personal_category_id"}
         ):
             raise ValueError("Supply at least one non-null correction")
         return self

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from finboy.core.clock import now_ist
 from finboy.db.models.ledger import Commitment, ReviewDecision, SourceEvent, Transaction
+from finboy.db.models.money import PersonalCategory
 from finboy.services.ledger.persist import refresh_links, refresh_review_confidence
 from finboy.services.ledger.reconcile import (
     _get,
@@ -21,7 +22,7 @@ from finboy.services.ledger.reconcile import (
     revision,
     set_review_status,
 )
-from finboy.services.money import merchants
+from finboy.services.money import merchants, personal_categories
 from finboy.services.money.detail import transaction_detail
 from finboy.services.money.engine import MoneySummary, PeriodSpec, money_summary
 from finboy.services.money.models import Correction, TransactionDetail
@@ -94,11 +95,24 @@ def _snapshot(session: Session, user_id: UUID) -> dict:
     return state
 
 
+def _personal(session: Session, user_id: UUID, personal_id: UUID | None) -> PersonalCategory | None:
+    if personal_id is None:
+        return None
+    found = personal_categories.get(session, user_id, personal_id)
+    if found is None:
+        raise TaskError("invalid_decision")
+    return found
+
+
 def _apply(session: Session, user_id: UUID, transaction_id: UUID, request: DecisionRequest) -> None:
     try:
         item = _get(session, user_id, transaction_id)
         if request.correction:
             values = request.correction.model_dump(exclude_unset=True)
+            naming = "personal_category_id" in values
+            personal = _personal(session, user_id, values.pop("personal_category_id", None))
+            if personal is not None:
+                values["category"] = personal.category  # a household name moves to its group
             direction = values.get("direction", item.direction)
             kind = values.get("kind", item.kind)
             if (kind in {"salary", "income_other", "refund", "reversal"} and direction != "in") or (
@@ -106,7 +120,17 @@ def _apply(session: Session, user_id: UUID, transaction_id: UUID, request: Decis
                 and direction != "out"
             ):
                 raise TaskError("invalid_decision")
-            correct_transaction(session, user_id=user_id, transaction_id=transaction_id, **values)
+            if values or not naming:
+                # A new name replaces the old one in one step of the record's history.
+                correct_transaction(
+                    session,
+                    user_id=user_id,
+                    transaction_id=transaction_id,
+                    keep_personal=personal is not None,
+                    **values,
+                )
+            if naming:
+                personal_categories.assign(session, item, personal, reason="user_correction")
         if request.action in {"confirm", "reject"}:
             set_review_status(
                 session,
@@ -189,10 +213,19 @@ def decide(
         require_version(session, user_id, request.expected_version)
         before = _snapshot(session, user_id)
         _apply(session, user_id, transaction_id, request)
-        if request.correction is not None and request.correction.category is not None:
-            # A chosen category is remembered for the payee's next entries (merchant memory).
+        if request.correction is not None and (
+            request.correction.category is not None
+            or "personal_category_id" in request.correction.model_fields_set
+        ):
+            # A chosen category or household name is remembered for the payee's next entries.
             chosen = _get(session, user_id, transaction_id)
-            merchants.learn(session, user_id, chosen.merchant, request.correction.category)
+            merchants.learn(
+                session,
+                user_id,
+                chosen.merchant,
+                chosen.category,  # type: ignore[arg-type]
+                personal_category_id=chosen.personal_category_id,
+            )
         after = _snapshot(session, user_id)
         # Store only changed entities; preserve all history rather than inverse SQL guesses.
         changed = {
@@ -260,6 +293,13 @@ def undo_decision(
                         != decision.after_state[model.__tablename__][key][field]
                     ):
                         raise TaskError("decision_conflict")
+                    if (
+                        model is Transaction
+                        and field == "personal_category_id"
+                        and value is not None
+                        and personal_categories.get(session, user_id, UUID(value)) is None
+                    ):
+                        value = None  # the name was removed since; the record keeps its group
                     if model is Transaction:
                         revision(
                             session,

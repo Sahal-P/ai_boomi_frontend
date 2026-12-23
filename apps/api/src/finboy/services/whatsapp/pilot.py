@@ -28,6 +28,7 @@ from finboy.core.errors import ProviderUnavailable
 from finboy.core.languages import Language
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Commitment, EmailSource, SourceEvent, Transaction
+from finboy.db.models.money import PersonalCategory
 from finboy.db.models.whatsapp import (
     WhatsAppBinding,
     WhatsAppDelivery,
@@ -45,7 +46,7 @@ from finboy.services.conversations import store
 from finboy.services.ingestion import dates
 from finboy.services.ingestion.hindi_numbers import find_amounts, only_amount
 from finboy.services.ingestion.types import Category
-from finboy.services.money import budgets, merchants
+from finboy.services.money import budgets, merchants, personal_categories
 from finboy.services.money.engine import PeriodSpec, money_summary
 from finboy.services.money.models import Correction
 from finboy.services.speech import service as speech
@@ -59,6 +60,7 @@ from finboy.services.whatsapp import (
     cfo,
     english,
     evening,
+    held_names,
     hindi,
     malayalam,
     missing_amount,
@@ -370,7 +372,15 @@ def _handle(conversation: Conversation) -> str | None:
     picking = prompts.pending(conversation.session, binding, "pick_category")
     typed = categories.exact(text) if picking is not None else None
     if picking is not None and typed is not None:
-        return _set_category(conversation, picking, typed)
+        return _set_category(conversation, picking, typed, stage="typed")
+    if picking is not None and conversation.settings.personal_categories_enabled:
+        # The household's own category names (docs/personal-categories/contract.md).
+        own = personal_categories.find(conversation.session, binding.user_id, text)
+        if own is not None:
+            return _set_personal(conversation, picking, own, stage="typed")
+        name = personal_categories.as_name(text)
+        if name is not None and not statement.QUESTION.search(text):
+            return _new_personal(conversation, picking, name)
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
         return _ask_item(conversation, bare)
@@ -595,6 +605,8 @@ def _closed_tap(conversation: Conversation, prompt_id: UUID | None) -> str | Non
             else words.TAP_ANSWERED
         )
         return conversation.done(conversation.send(text), "prompt_answered")
+    if old is not None and old.purpose == "pick_group" and old.state in {"open", "expired"}:
+        return _group_expired(conversation, old)
     text = words.TAP_OLD if old is not None else words.EXPIRED
     return conversation.done(conversation.send(text), "prompt_expired")
 
@@ -717,9 +729,12 @@ def _confirm(conversation: Conversation, row: Transaction) -> UUID | None:
     meanwhile."""
     session, user_id = conversation.session, conversation.binding.user_id
     remembered = merchants.remembered(session, user_id, row.merchant)
+    personal = merchants.remembered_personal(session, user_id, row.merchant)
     name = merchants.remembered_name(session, user_id, row.merchant)
     values: dict[str, Any] = {}
-    if remembered is not None and remembered != row.category:
+    if personal is not None:
+        values["personal_category_id"] = personal  # the household's name brings its group
+    elif remembered is not None and remembered != row.category:
         values["category"] = remembered
     if name is not None and name != row.merchant:
         values["merchant"] = name
@@ -775,6 +790,11 @@ def saved_card(
         group_id=group_id,
     )
     today = today_ist()
+    own = (
+        personal_categories.get(session, binding.user_id, row.personal_category_id)
+        if row.personal_category_id is not None
+        else None
+    )
     budget = (
         budgets.month_plan(session, binding.user_id).budget_for(row.category)
         if row.direction == "out" and _day(row).replace(day=1) == today.replace(day=1)
@@ -788,6 +808,7 @@ def saved_card(
         category=row.category,
         today=today,
         budget=budget,
+        own=own.name if own is not None else None,
     )
     text += _first_saved(conversation, cards=1, saved=1, length=len(prefix + text))
     text += _day_line(conversation, made=1, length=len(prefix + text))
@@ -942,14 +963,61 @@ def _put_back(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str) 
     )
 
 
-def _likely(conversation: Conversation, row: Transaction) -> list[Category]:
-    """Ten categories to choose from: the household's own most used first, "other" last."""
+# A household's own names in the category list (docs/personal-categories/contract.md): at most
+# four, so the rest of its ten rows stay main categories and everyday buckets never drop out.
+OWN_ROWS = 4
+# Groups a new name can count under besides the household's top spending: chits like kuri, loan
+# instalments, own-account and family money are rarely spending.
+KEY_GROUPS: tuple[Category, ...] = ("investments", "loan_emi", "transfer", "remittance")
+USED_DAYS = 90
+
+
+def _most_used(conversation: Conversation, direction: str) -> list[Category]:
+    """The household's categories by how many records it saved in the last 90 days."""
+    since = datetime.now(UTC) - timedelta(days=USED_DAYS)
+    found = conversation.session.scalars(
+        select(Transaction.category)
+        .where(
+            Transaction.user_id == conversation.binding.user_id,
+            Transaction.dataset == "household",
+            Transaction.status == "confirmed",
+            Transaction.direction == direction,
+            Transaction.occurred_at >= since,
+        )
+        .group_by(Transaction.category)
+        .order_by(func.count().desc(), Transaction.category)
+    )
+    return [category for category in found if category in get_args(Category)]  # type: ignore[misc]
+
+
+def _likely(conversation: Conversation, row: Transaction, room: int = 10) -> list[Category]:
+    """Main categories to choose from, `room` rows in all: the household's most used in the last
+    90 days first, then the usual order, "other" last."""
     order: tuple[Category, ...] = INCOME_ORDER
     if row.direction == "out":
-        top = budgets.month_plan(conversation.session, conversation.binding.user_id).top
-        order = (*(category for category, _ in top), *SPENDING_ORDER)  # type: ignore[assignment]
-    choices = [c for c in dict.fromkeys(order) if c not in {row.category, "other"}][:9]
+        order = (*_most_used(conversation, "out"), *SPENDING_ORDER)
+    choices = [c for c in dict.fromkeys(order) if c not in {row.category, "other"}][: room - 1]
     return [*choices, "other"] if row.category != "other" else choices
+
+
+def _category_rows(
+    conversation: Conversation, row: Transaction, pick: WhatsAppPrompt
+) -> list[tuple[str, str]]:
+    """The category list: up to four of the household's own names, most recently used first,
+    then main categories, "Other" last; ten rows at most."""
+    own: list[PersonalCategory] = []
+    if conversation.settings.personal_categories_enabled:
+        own = [
+            item
+            for item in personal_categories.names(
+                conversation.session, conversation.binding.user_id
+            )
+            if item.id != row.personal_category_id
+        ][:OWN_ROWS]
+    words = conversation.words
+    rows = [(prompts.button(pick, f"own_{item.number}"), item.name) for item in own]
+    main = _likely(conversation, row, 10 - len(rows))
+    return rows + [(prompts.button(pick, c), words.CATEGORY[c]) for c in main]
 
 
 def _pick_category(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str):
@@ -966,17 +1034,29 @@ def _pick_category(conversation: Conversation, prompt: WhatsAppPrompt, _choice: 
         fingerprint=prompt.fingerprint,
         group_id=prompt.group_id,
     )
-    rows = [(prompts.button(pick, c), words.CATEGORY[c]) for c in _likely(conversation, row)]
+    rows = _category_rows(conversation, row, pick)
     session.commit()
+    ask = words.CATEGORY_ASK
+    if conversation.settings.personal_categories_enabled:
+        ask += "\n" + words.CATEGORY_OWN_HINT
+    logger.info("category.list_opened")
     sent = conversation.send(
-        words.CATEGORY_ASK,
+        ask,
         listing=Listing(words.CATEGORY_OPEN, words.CATEGORY_SECTION, rows),
     )
     return conversation.done(sent)
 
 
-def _set_category(conversation: Conversation, prompt: WhatsAppPrompt, choice: str):
-    """A chosen category; decisions.decide also remembers it for the payee (merchant memory)."""
+def _set_category(
+    conversation: Conversation, prompt: WhatsAppPrompt, choice: str, *, stage: str = "list"
+):
+    """A chosen category; decisions.decide also remembers it for the payee (merchant memory). One
+    of the household's own names (`own_<n>`) moves the record to that name's group."""
+    if choice.startswith("own_"):
+        found = personal_categories.numbered(
+            conversation.session, conversation.binding.user_id, int(choice.removeprefix("own_"))
+        )
+        return _set_personal(conversation, prompt, found, stage="own")
     session, binding = conversation.session, conversation.binding
     category = next((c for c in get_args(Category) if c == choice), None)
     row = _record(conversation, prompt.transaction_id)
@@ -1005,12 +1085,255 @@ def _set_category(conversation: Conversation, prompt: WhatsAppPrompt, choice: st
             )
         except TaskError:
             return _changed(conversation, prompt_id, "record")
+    logger.info("category.picked", extra={"stage": stage})
     return saved_card(
         conversation,
         transaction_id,
         prefix=conversation.words.category_changed(category, payee) + "\n\n",
         group_id=group_id,
     )
+
+
+def _set_personal(
+    conversation: Conversation,
+    prompt: WhatsAppPrompt,
+    personal: PersonalCategory | None,
+    *,
+    stage: str,
+) -> str | None:
+    """One of the household's own names, tapped or typed: the record takes the name and its group,
+    and the payee remembers both."""
+    session, binding = conversation.session, conversation.binding
+    row = _record(conversation, prompt.transaction_id)
+    if (
+        personal is None
+        or row is None
+        or prompts.record_fingerprint(conversation.config, row) != prompt.fingerprint
+    ):
+        return _changed(conversation, prompt.id, "record")
+    transaction_id, prompt_id, group_id = row.id, prompt.id, prompt.group_id
+    name, payee = personal.name, _payee(row.merchant)
+    prompts.answer(prompt)
+    try:
+        decisions.decide(
+            session,
+            user_id=binding.user_id,
+            transaction_id=transaction_id,
+            request=decisions.DecisionRequest(
+                action="correct",
+                correction=Correction(personal_category_id=personal.id),
+                expected_version=data_version(session, binding.user_id),
+            ),
+        )
+    except TaskError:
+        return _changed(conversation, prompt_id, "record")
+    logger.info("category.picked", extra={"stage": stage})
+    return saved_card(
+        conversation,
+        transaction_id,
+        prefix=conversation.words.personal_changed(name, payee) + "\n\n",
+        group_id=group_id,
+    )
+
+
+def _new_personal(
+    conversation: Conversation, prompt: WhatsAppPrompt, name: str, *, prefix: str = ""
+) -> str | None:
+    """A new name typed while the category list is open becomes the record's category at once,
+    counted under the record's current group until the household picks one."""
+    session, binding = conversation.session, conversation.binding
+    row = _record(conversation, prompt.transaction_id)
+    if row is None or prompts.record_fingerprint(conversation.config, row) != prompt.fingerprint:
+        return _changed(conversation, prompt.id, "record")
+    held = personal_categories.names(session, binding.user_id)
+    if len(held) >= personal_categories.MAX_NAMES:
+        return _offer_drop(conversation, prompt, row.id, held, name)
+    transaction_id, prompt_id, group_id = row.id, prompt.id, prompt.group_id
+    try:
+        created = personal_categories.create(session, binding.user_id, name, row.category)
+    except ValueError:
+        return _changed(conversation, prompt_id, "record")
+    prompts.answer(prompt)
+    try:
+        decisions.decide(
+            session,
+            user_id=binding.user_id,
+            transaction_id=transaction_id,
+            request=decisions.DecisionRequest(
+                action="correct",
+                correction=Correction(personal_category_id=created.id),
+                expected_version=data_version(session, binding.user_id),
+            ),
+        )
+    except TaskError:
+        return _changed(conversation, prompt_id, "record")
+    logger.info("category.personal_created")
+    return _ask_group(conversation, transaction_id, group_id, first=not held, prefix=prefix)
+
+
+def _group_choices(conversation: Conversation, row: Transaction) -> list[Category]:
+    """Groups for a new name, nine at most (the tenth row is "Not a category"): the household's
+    top categories, then the ones chits, EMIs, own-account and family money belong to."""
+    if row.direction == "out":
+        top = [
+            c
+            for c in dict.fromkeys((*_most_used(conversation, "out"), *SPENDING_ORDER))
+            if c not in KEY_GROUPS and c != "other"
+        ][:5]
+        return [*top, *KEY_GROUPS]
+    received = [c for c in INCOME_ORDER if c not in {"transfer", "remittance", "other"}][:5]
+    return [*received, "transfer", "remittance"]
+
+
+def _ask_group(
+    conversation: Conversation,
+    transaction_id: UUID,
+    group_id: UUID | None,
+    *,
+    first: bool,
+    prefix: str = "",
+) -> str | None:
+    """Which group a new name counts under, saying where it counts until then."""
+    session, binding, words = conversation.session, conversation.binding, conversation.words
+    row = _record(conversation, transaction_id)
+    personal = (
+        personal_categories.get(session, binding.user_id, row.personal_category_id)
+        if row is not None and row.personal_category_id is not None
+        else None
+    )
+    if row is None or personal is None:
+        session.rollback()
+        return conversation.done(conversation.send(prefix + words.CHANGED), "record_changed")
+    pick = prompts.open_prompt(
+        session,
+        binding,
+        "pick_group",
+        transaction_id=row.id,
+        fingerprint=prompts.record_fingerprint(conversation.config, row),
+        group_id=group_id,
+    )
+    rows = [(prompts.button(pick, c), words.CATEGORY[c]) for c in _group_choices(conversation, row)]
+    rows.append((prompts.button(pick, "not_category"), words.NOT_A_CATEGORY))
+    text = prefix + words.personal_saved(personal.name, words.CATEGORY[row.category])
+    if first:
+        text += "\n" + words.PERSONAL_TIP
+    text += "\n\n" + words.group_ask(personal.name)
+    session.commit()
+    sent = conversation.send(text, listing=Listing(words.GROUP_OPEN, words.GROUP_SECTION, rows))
+    return conversation.done(sent)
+
+
+def _set_group(conversation: Conversation, prompt: WhatsAppPrompt, choice: str) -> str | None:
+    """The group a new name counts under; or "Not a category", which removes the name and leaves
+    the record under its group."""
+    session, binding, words = conversation.session, conversation.binding, conversation.words
+    row = _record(conversation, prompt.transaction_id)
+    personal = (
+        personal_categories.get(session, binding.user_id, row.personal_category_id)
+        if row is not None and row.personal_category_id is not None
+        else None
+    )
+    if (
+        row is None
+        or personal is None
+        or prompts.record_fingerprint(conversation.config, row) != prompt.fingerprint
+    ):
+        return _changed(conversation, prompt.id, "record")
+    transaction_id, prompt_id, group_id, name = row.id, prompt.id, prompt.group_id, personal.name
+    prompts.answer(prompt)
+    if choice == "not_category":
+        prefix = words.not_a_category(name, words.CATEGORY[row.category])
+        personal_categories.remove(session, binding.user_id, personal.id)
+        session.commit()
+        logger.info("category.not_a_category")
+        return saved_card(conversation, transaction_id, prefix=prefix + "\n\n", group_id=group_id)
+    category = next((c for c in get_args(Category) if c == choice), None)
+    if category is None:
+        return _changed(conversation, prompt_id, "record")
+    try:
+        personal_categories.regroup(session, binding.user_id, personal.id, category)
+    except ValueError:
+        return _changed(conversation, prompt_id, "record")
+    session.commit()
+    logger.info("category.group_set")
+    return saved_card(
+        conversation,
+        transaction_id,
+        prefix=words.group_set(name, words.CATEGORY[category]) + "\n\n",
+        group_id=group_id,
+    )
+
+
+def _group_expired(conversation: Conversation, prompt: WhatsAppPrompt) -> str | None:
+    """A group tap after its day: nothing changes; say where the name stays."""
+    session, words = conversation.session, conversation.words
+    row = _record(conversation, prompt.transaction_id)
+    personal = (
+        personal_categories.get(session, conversation.binding.user_id, row.personal_category_id)
+        if row is not None and row.personal_category_id is not None
+        else None
+    )
+    text = (
+        words.group_expired(personal.name, words.CATEGORY[personal.category])
+        if personal is not None
+        else words.TAP_OLD
+    )
+    session.rollback()
+    logger.info("category.group_expired")
+    return conversation.done(conversation.send(text), "prompt_expired")
+
+
+def _offer_drop(
+    conversation: Conversation,
+    prompt: WhatsAppPrompt,
+    transaction_id: UUID,
+    held: list[PersonalCategory],
+    name: str,
+) -> str | None:
+    """At ten names, a new one replaces one the household taps; ignoring the card keeps all ten.
+    The new name waits in this process's memory only (held_names)."""
+    session, binding, words = conversation.session, conversation.binding, conversation.words
+    prompts.answer(prompt)
+    drop = prompts.open_prompt(
+        session,
+        binding,
+        "drop_personal",
+        transaction_id=transaction_id,
+        fingerprint=prompt.fingerprint,
+        group_id=prompt.group_id,
+    )
+    rows = [(prompts.button(drop, f"own_{item.number}"), item.name) for item in reversed(held)]
+    held_names.hold(drop.id, name)
+    session.commit()
+    sent = conversation.send(
+        words.cap_reached(name), listing=Listing(words.DROP_OPEN, words.DROP_SECTION, rows)
+    )
+    return conversation.done(sent)
+
+
+def _drop_personal(conversation: Conversation, prompt: WhatsAppPrompt, choice: str) -> str | None:
+    """The name the household chose to remove at the cap: its records keep their group, and the
+    new name it typed is added in its place."""
+    session, binding, words = conversation.session, conversation.binding, conversation.words
+    dropped = personal_categories.numbered(
+        session, binding.user_id, int(choice.removeprefix("own_"))
+    )
+    row = _record(conversation, prompt.transaction_id)
+    if (
+        dropped is None
+        or row is None
+        or prompts.record_fingerprint(conversation.config, row) != prompt.fingerprint
+    ):
+        return _changed(conversation, prompt.id, "record")
+    old = dropped.name
+    prompts.answer(prompt)
+    personal_categories.remove(session, binding.user_id, dropped.id)
+    session.commit()
+    logger.info("category.personal_dropped")
+    name = held_names.take(prompt.id)
+    if name is None:
+        return conversation.done(conversation.send(words.dropped_retype(old)))
+    return _new_personal(conversation, prompt, name, prefix=words.dropped(old) + "\n")
 
 
 def _fix(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str) -> str | None:
@@ -2205,6 +2528,11 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("pick_item", "undoall"): _remove_all,
     ("pick_item", "fixone"): _fix_one,
     **{("pick_category", category): _set_category for category in get_args(Category)},
+    # Personal categories (docs/personal-categories/contract.md).
+    **{("pick_category", f"own_{number}"): _set_category for number in range(1, 11)},
+    **{("pick_group", category): _set_group for category in get_args(Category)},
+    ("pick_group", "not_category"): _set_group,
+    **{("drop_personal", f"own_{number}"): _drop_personal for number in range(1, 11)},
     ("checkin_opt_in", "checkin"): cfo.checkin_choice,
     ("checkin_opt_in", "nocheckin"): cfo.checkin_choice,
     ("coach_opt_in", "coach"): coaching.choice,

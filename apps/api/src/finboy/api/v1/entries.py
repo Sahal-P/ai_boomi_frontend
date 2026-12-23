@@ -22,7 +22,7 @@ from finboy.db.models.core import User
 from finboy.db.models.ledger import Commitment, Transaction
 from finboy.services.accounts import usage
 from finboy.services.ingestion.types import Category
-from finboy.services.money import merchants
+from finboy.services.money import merchants, personal_categories
 from finboy.services.money.models import Correction
 from finboy.services.ux.decisions import DecisionRequest, decide
 from finboy.services.ux.state import data_version
@@ -160,8 +160,14 @@ def save(
         return error_response(
             request, 503, "entry_unavailable", "This entry couldn't be saved. Nothing was added."
         )
-    # Save is the person's confirmation; keep their category if the pipeline chose another.
-    correction = Correction(category=body.category) if row.category != body.category else None
+    # Save is the person's confirmation; keep their category if the pipeline chose another, with
+    # the household's own name for the payee when it is in that group (personal categories).
+    personal_id = merchants.remembered_personal(session, user_id, row.merchant)
+    personal = personal_categories.get(session, user_id, personal_id) if personal_id else None
+    if personal is not None and personal.category == body.category:
+        correction: Correction | None = Correction(personal_category_id=personal.id)
+    else:
+        correction = Correction(category=body.category) if row.category != body.category else None
     decided = decide(
         session,
         user_id=user_id,
