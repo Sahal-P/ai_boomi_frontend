@@ -94,6 +94,35 @@ def put(settings: Settings, key: str, data: bytes, content_type: str) -> None:
         raise StoreUnavailable from None
 
 
+def put_file(settings: Settings, key: str, data: bytes) -> None:
+    """A file FinBoy made itself, like an encrypted backup: no media type or size applies."""
+    client, bucket = _client(settings)
+    try:
+        client.put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/octet-stream")
+    except BotoCoreError, ClientError:
+        raise StoreUnavailable from None
+
+
+def listing(settings: Settings, prefix: str) -> list[str]:
+    client, bucket = _client(settings)
+    try:
+        pages = client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
+        return [item["Key"] for page in pages for item in page.get("Contents", [])]
+    except BotoCoreError, ClientError:
+        raise StoreUnavailable from None
+
+
+def link(settings: Settings, key: str, seconds: int) -> str:
+    """An address that opens one file for a short while. Never log it."""
+    client, bucket = _client(settings)
+    try:
+        return client.generate_presigned_url(
+            "get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=seconds
+        )
+    except BotoCoreError, ClientError:
+        raise StoreUnavailable from None
+
+
 def get(settings: Settings, key: str) -> bytes:
     client, bucket = _client(settings)
     try:

@@ -127,3 +127,31 @@ def test_delete_folder_removes_every_page(stubbed: tuple[Settings, Stubber]) -> 
     )
     with pytest.raises(r2.StoreUnavailable):
         r2.delete_folder(settings, HOUSEHOLD)  # a refused file is never reported as deleted
+
+
+def test_a_file_finboy_made_is_kept_listed_and_linked(stubbed: tuple[Settings, Stubber]) -> None:
+    """Encrypted backups (docs/safety-net-round/contract.md): any size, no media type."""
+    settings, stubber = stubbed
+    key, data = "finboy-backups-dev/20261224T021303Z.cms", b"0" * (r2.MAX_BYTES + 1)
+    stubber.add_response(
+        "put_object",
+        {},
+        {
+            "Bucket": "synthetic-bucket",
+            "Key": key,
+            "Body": data,
+            "ContentType": "application/octet-stream",
+        },
+    )
+    r2.put_file(settings, key, data)
+    stubber.add_response(
+        "list_objects_v2",
+        {"Contents": [{"Key": key}]},
+        {"Bucket": "synthetic-bucket", "Prefix": "finboy-backups-dev/"},
+    )
+    assert r2.listing(settings, "finboy-backups-dev/") == [key]
+    stubber.add_client_error("list_objects_v2", "AccessDenied")
+    with pytest.raises(r2.StoreUnavailable):
+        r2.listing(settings, "finboy-backups-dev/")
+    address = r2.link(settings, key, 300)
+    assert key in address and "X-Amz-Expires=300" in address and "synthetic-secret" not in address

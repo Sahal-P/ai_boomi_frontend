@@ -1,6 +1,7 @@
 [Unit]
-Description=Private FinBoy PostgreSQL backup
-After=postgresql.service
+Description=Private FinBoy backup, here and encrypted outside the server
+After=network-online.target postgresql.service
+Wants=network-online.target
 
 [Service]
 Type=oneshot

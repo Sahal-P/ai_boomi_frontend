@@ -410,6 +410,11 @@ class Settings(BaseSettings):
         """Feedback screenshots sit in their own folder of the same private R2 bucket."""
         return "finboy-feedback/" if self.environment == "production" else "finboy-feedback-dev/"
 
+    @property
+    def backup_prefix(self) -> str:
+        """The encrypted backups outside the server (docs/safety-net-round/contract.md)."""
+        return "finboy-backups/" if self.environment == "production" else "finboy-backups-dev/"
+
     @field_validator("database_url")
     @classmethod
     def require_postgres(cls, value: SecretStr) -> SecretStr:

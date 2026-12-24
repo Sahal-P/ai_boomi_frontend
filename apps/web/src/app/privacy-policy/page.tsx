@@ -150,7 +150,9 @@ export default function PrivacyPolicyPage() {
         your chat history or delete your account. Feedback and its screenshot stay until you delete
         it on the Send feedback page or delete your account. A WhatsApp sign-up that never says yes is
         forgotten after seven days. A page visit that leads to no sign-up is deleted after 90 days;
-        when you delete your account, your visit stays only as an anonymous count. Private server backups are kept for seven days and then overwritten. When you
+        when you delete your account, your visit stays only as an anonymous count. Backups are kept for
+        seven days and then deleted. One a day is encrypted and kept at Cloudflare for the same seven
+        days, so that losing our server can&apos;t lose your diary; only FinBoy can open it. When you
         delete your account, payment records stay as FinBoy&apos;s sales records, as tax and
         accounting law requires, without your email address or phone number.
       </p>
