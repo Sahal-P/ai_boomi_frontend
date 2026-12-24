@@ -486,6 +486,7 @@ test.describe("the WhatsApp signup trial", () => {
 
   test("shows a refreshed payment date and waits for a new tap", async ({ page, api }) => {
     await interceptRazorpay(page, true);
+    api.receipt = "started"; // the window is closed without a payment
     await page.goto("/pay#en-link");
     const button = page.getByRole("button", { name: "Start My Free Trial" });
     await expect(button).toHaveAccessibleDescription(/25 December 2026/);
@@ -500,6 +501,7 @@ test.describe("the WhatsApp signup trial", () => {
     const checkouts = () => api.requests.filter((item) => item.path === "/api/v1/billing/link/checkout");
     expect(checkouts()).toHaveLength(1);
     await button.click();
+    await expect(page.getByRole("status")).toContainText("What stopped you?");
     await expect(button).toBeEnabled();
     expect(checkouts()).toHaveLength(2);
     expect(checkouts()[1]?.body).toMatchObject({ trial_offer: "refreshed-trial-offer" });
