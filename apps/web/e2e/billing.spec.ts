@@ -19,10 +19,11 @@ async function interceptRazorpay(page: Page, dismiss = false, refuses = false) {
         constructor(options) { this.options = options; }
         on(event, heard) { if (event === "payment.failed") this.failed = heard; }
         open() {
-          document.documentElement.dataset.razorpayTestLanguage = this.options.config?.display.language ?? "none";
-          if (this.options.prefill?.contact) {
-            document.documentElement.dataset.razorpayTestContact = this.options.prefill.contact;
-          }
+          // Kept in the tab: the page may reload itself with the result before a test looks.
+          sessionStorage.setItem("razorpay-test", JSON.stringify({
+            language: this.options.config?.display.language ?? "none",
+            contact: this.options.prefill?.contact ?? null,
+          }));
           if (${refuses}) {
             this.failed?.({ error: { reason: "payment_declined", description: "someone@bank refused" } });
           }
@@ -40,6 +41,10 @@ async function interceptRazorpay(page: Page, dismiss = false, refuses = false) {
     ` });
   });
 }
+
+/** The language and phone number Razorpay's window was last opened with. */
+const openedWith = (page: Page) =>
+  page.evaluate(() => JSON.parse(sessionStorage.getItem("razorpay-test") ?? "null") as unknown);
 
 const upgradeSheet = (page: Page) => page.getByRole("dialog", { name: "₹99 / month" });
 
@@ -275,8 +280,7 @@ test.describe("a WhatsApp pay link", () => {
     await expect(page.getByRole("heading", { name: "सदस्यता तय है" })).toBeVisible();
     expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
       .toEqual({ token: "hi-link", provider: "razorpay", prefill_whatsapp: true });
-    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
-    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-language", "hi");
+    expect(await openedWith(page)).toEqual({ language: "hi", contact: "+919000000071" });
   });
 
   test("speaks Malayalam, and says plainly when a link has expired", async ({ page }) => {
@@ -368,8 +372,7 @@ test.describe("the WhatsApp signup trial", () => {
       expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
         .toEqual({ token: `${language}-link`, provider: "razorpay", prefill_whatsapp: true, trial_offer: api.trialOffer.token });
       // Razorpay has Hindi but no Malayalam.
-      await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-language", language === "hi" ? "hi" : "none");
-      await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
+      expect(await openedWith(page)).toEqual({ language: language === "hi" ? "hi" : "none", contact: "+919000000071" });
     });
   }
 
@@ -422,6 +425,16 @@ test.describe("the WhatsApp signup trial", () => {
     await page.getByRole("button", { name: "Start My Free Trial" }).click();
     await expect(page.getByRole("heading", { name: "Trial started" })).toBeVisible();
     expect(steps(api)).toEqual([]);
+  });
+
+  test("a confirmation that comes after the window is closed still shows the result", async ({ page, api }) => {
+    await interceptRazorpay(page, true);
+    api.receipt = "started";
+    await page.goto("/pay#en-link");
+    await page.getByRole("button", { name: "Start My Free Trial" }).click();
+    await expect(page.getByRole("status")).toContainText("What stopped you?");
+    api.receipt = "scheduled";
+    await expect(page.getByRole("heading", { name: "Trial started" })).toBeVisible();
   });
 
   test.describe("in an app's own browser", () => {

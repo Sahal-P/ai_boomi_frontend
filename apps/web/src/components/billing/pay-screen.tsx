@@ -20,6 +20,8 @@ const ICONS = [Mic, MessageCircleQuestion, Camera, FileText] as const;
 const LANGUAGES: readonly PayLanguage[] = ["en", "hi", "ml"];
 const REASONS: readonly StopReason[] = ["app", "amount", "autopay", "later"];
 const TOKEN_KEY = "finboy-pay-link";
+// How long the page keeps looking for a confirmation after Razorpay's window is closed.
+const AFTER_CLOSING_MS = 120_000;
 // The token in memory too, for browsers that refuse session storage.
 let remembered: string | null = null;
 
@@ -109,7 +111,8 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     if (openTrial) window.location.replace(`/pay?payment=${openTrial.id}`);
   }, openTrial?.waitMs);
 
-  /** Someone who approved in their payment app may close the window before it says so. */
+  /** Someone who approved in their payment app may close the window before it says so. If the
+   *  confirmation comes a little later still, the page moves on to the result by itself. */
   async function closedUnfinished(payToken: string, checkoutId: string) {
     const receipt = await getReceipt(checkoutId).catch(() => null);
     if (receipt?.status === "scheduled" || receipt?.status === "paid") {
@@ -118,6 +121,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     }
     reportTrialStep(payToken, { step: "closed" });
     setStopped("asking");
+    setOpenTrial({ id: checkoutId, waitMs: AFTER_CLOSING_MS });
   }
 
   function answer(reason: StopReason) {
@@ -142,6 +146,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         hindi: language === "hi",
         ...(trialOffer ? { onFailed: (failure) => reportTrialStep(token, { step: "failed", failure }) } : {}),
       });
+      setOpenTrial(null);
       if (!authorization) {
         if (trialOffer) await closedUnfinished(token, checkout.checkout_id);
         return;
@@ -152,6 +157,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         router.replace(`/pay?payment=${checkout.checkout_id}`);
       }
     } catch (error) {
+      setOpenTrial(null);
       if (hasCode(error, "trial_offer_expired")) {
         try {
           setLink(await getPayLink(token));
@@ -161,7 +167,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         }
       } else setProblem(describeProblem(error, words.failedTitle));
     } finally {
-      setOpenTrial(null);
       setBusy(false);
     }
   }

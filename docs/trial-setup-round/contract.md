@@ -49,7 +49,7 @@ Read-only counts from production and Razorpay on 24 December 2026, for household
 3. **The page** says in the person's language what comes next: choose an app, approve ₹5, nothing more
    until the date. Razorpay's window opens in Hindi for Hindi chats; it has no Malayalam.
 4. **A closed window** brings one question, "What stopped you?", with four answers. If the payment had gone
-   through after all, the page shows that instead.
+   through after all, or does within two minutes, the page shows that instead.
 5. **An app's own browser** often can't open a payment app. There the link stays in the address, so "Open
    in Chrome" works. Elsewhere it is removed as before.
 
