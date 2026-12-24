@@ -74,3 +74,10 @@ new signup flow while the digest is set. Check the displayed billing date, Razor
 and webhook, restored diary access, and cancellation. Remove the tester scope after verification
 to open the flow to all new direct WhatsApp signups. The existing expiry-gate tester retains its
 current trial history.
+
+## Stopping AutoPay in WhatsApp (24 December 2026)
+
+A household can also stop AutoPay by typing "stop autopay" in WhatsApp, in any of the three languages
+(`docs/safety-net-round/contract.md`). It calls the same `mandates.turn_off` as the website, and FinBoy says
+it is off only once Razorpay has confirmed. The owner chose not to message households before their first
+charge; their bank or UPI app sends its own notice.

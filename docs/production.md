@@ -80,11 +80,10 @@ Load /etc/finboy/production.env without printing values, apply additive Alembic
 migrations, check drift, switch current atomically, then restart only finboy.service.
 Retain previous release and a PostgreSQL custom-format backup for rollback.
 Migrations are never automatically downgraded. Do not run tests or fixture evaluation
-against production. Backups are private and contain financial data; retain locally
-on the server and apply a documented retention/restore check. The daily root-only
-backup timer keeps seven days of custom-format archives and checks their directory
-readability with pg_restore --list. This is not a full restore drill; record one
-before relying on disaster recovery. Hosted Privacy discloses backup retention.
+against production. Backups are private and contain financial data. The daily root-only
+backup timer keeps seven days of custom-format archives on the server and checks them
+with pg_restore --list. One encrypted copy a day also leaves the server: see "Backups
+outside the server". Hosted Privacy discloses backup retention.
 
 Nginx configuration templates are in deploy/. Test nginx -t before reload. Use
 Certbot webroot/HTTP challenge and a renewal deploy hook that reloads nginx only
@@ -1128,3 +1127,94 @@ goes out with or after "Next-ad round release". It adds:
 - `WHATSAPP_TRIAL_CARD_AFTER=1` and `WHATSAPP_TRIAL_FREE_ENTRIES=2` restore the earlier trial timing.
 - To go back to the previous release, downgrade `0030` first: it removes `first` rows and the new
   cards. Or leave it: the older code only reads kinds and purposes it knows.
+
+## WhatsApp token
+
+FinBoy sends nothing on WhatsApp without a valid Meta token. The one installed on 24 December 2026 is a
+personal, 60-day token and **expires on 21 February 2027**. The watch job emails 14 and 3 days before,
+and admin System shows the date.
+
+1. **Make a token.** A system user's lasts longest and isn't tied to a person's login: Meta Business
+   settings > System users > Add, then assign the app (Manage app) and the WhatsApp account (Manage
+   WhatsApp Business accounts). Generate a token with `whatsapp_business_messaging` and
+   `whatsapp_business_management`.
+2. **Install it**, from the repository on your computer:
+
+   ```bash
+   ssh -t voxpay "$(cat deploy/renew-whatsapp-token.sh)"
+   ```
+
+   Paste the token at the hidden prompt. The script checks with Meta that it belongs to this app, has
+   both permissions and reaches the number. Only then does it change that one line and restart
+   `finboy.service`. A token that ends within 50 days is first exchanged for a 60-day one.
+3. **Send FinBoy a message.** The warning ends when a reply gets through.
+
+## Backups outside the server
+
+Once, on the owner's computer:
+
+```bash
+sh deploy/make-backup-key.sh
+```
+
+It asks for a passphrase, keeps the private key in `~/.config/finboy/backup-key.pem` and gives the server
+only the public half. **Keep that file and the passphrase in a password manager.** Without both, no copy
+can be opened. From the next nightly backup on, a copy goes to `finboy-backups/` in the private R2 bucket.
+
+To check that the newest copy opens and is complete:
+
+```bash
+sh deploy/open-backup.sh
+```
+
+**To rebuild FinBoy on a new server:**
+1. In the Cloudflare dashboard, download the newest file in `finboy-backups/`.
+2. Open it into an encrypted disk, never a shared folder:
+   `openssl cms -decrypt -inform DER -binary -inkey backup-key.pem -in COPY.cms | tar -xf -`.
+   It holds `finboy.dump` and `production.env`.
+3. Set the server up as in "Access and network" and "Releases and recovery". Put `production.env` in
+   `/etc/finboy/` with mode 600, and create the `finboy_prod` database and its role.
+4. As postgres: `pg_restore --no-owner --role=finboy_prod --dbname=finboy_prod finboy.dump`, into the empty
+   database.
+5. Release the commit that was live, then run `alembic current` and `alembic check`.
+6. Point the DNS records at the new server, install the timers in `deploy/`, and send FinBoy a message.
+7. Delete the opened files.
+
+## Safety-net round release
+
+`feat/finboy-safety-net` ([contract](safety-net-round/contract.md)) adds the watch job, the Health card on
+admin System, the outside check, the encrypted backup copy and stopping AutoPay in WhatsApp. Migration
+`0031_watch` adds one table and one card purpose.
+
+**Release** (with the human's approval at the time):
+1. Backend first: stage the release, run `python -m finboy.services.whatsapp.evaluate` with production's own
+   reader (0 wrong), take a validated backup, run `alembic upgrade head`, check for drift, switch and check
+   health.
+2. Push main to both repositories, which builds the website and starts the outside check.
+3. **Settings**, then restart `finboy.service`:
+   - `WARNING_EMAIL` and `FEEDBACK_EMAIL`, the same address, never written in the repository;
+   - `MALAYALAM_TTS_PROVIDER=sarvam`, `SARVAM_TTS_MODEL=bulbul:v3`, `SARVAM_TTS_SPEAKER_ML=kavitha`;
+   - `PERSONAL_CATEGORIES_ENABLED=true`, only once the Hindi and Malayalam lines have had a native read
+     ("Own categories release").
+4. **Watch job:** copy `deploy/finboy-watch.{service,timer}` to `/etc/systemd/system/`, run
+   `systemctl daemon-reload`, then `systemctl enable --now finboy-watch.timer`.
+5. **Backup:** `install -m 755 deploy/finboy-backup.sh /usr/local/sbin/finboy-backup` and copy
+   `deploy/finboy-backup.service`. The owner makes the key, then `systemctl start finboy-backup.service`
+   sends the first copy and the owner opens it.
+6. **Restore test, once:** restore that night's dump into a throwaway database on the server, compare each
+   table's row count with the live one, and drop it.
+
+**Check:**
+- admin System's Health card: every row is Working within ten minutes, and Backup after the first copy;
+- "stop autopay" from a household without AutoPay answers that nothing will be charged;
+- a Malayalam voice note gets a written and a spoken reply;
+- the outside check has run once in GitHub Actions.
+
+**Rollback:**
+- `systemctl disable --now finboy-watch.timer` stops the warnings. Removing `/etc/finboy/backup-cert.pem`
+  stops the copies.
+- Remove the three voice lines for written replies only. `PERSONAL_CATEGORIES_ENABLED=false` hides own
+  categories; names already made keep working.
+- To go back to the previous release, downgrade `0031` first or leave it: the older code ignores the table
+  and doesn't know the new card.
+

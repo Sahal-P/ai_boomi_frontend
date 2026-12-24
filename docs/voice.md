@@ -325,7 +325,9 @@ Sarvam's speech-to-text wrote them down again:
 - roopa and gokul: "12,450 rupees" came back as 12,490;
 - a reply took 2.5 to 3 s to make, after the written one has gone out.
 
-The human picks the voice. To turn it on, set `MALAYALAM_TTS_PROVIDER=sarvam`,
+The human picked **kavitha** on 24 December 2026. She then read all 25 fixed Malayalam lines and eight
+amounts from ₹20 to ₹2,05,000, and every one came back right, in about a second each
+(`docs/safety-net-round/contract.md`). To turn the voice on, set `MALAYALAM_TTS_PROVIDER=sarvam`,
 `SARVAM_TTS_MODEL=bulbul:v3` and `SARVAM_TTS_SPEAKER_ML=<voice>` in `/etc/finboy/production.env` and
 restart `finboy.service`. Without the provider line, replies are written only.
 

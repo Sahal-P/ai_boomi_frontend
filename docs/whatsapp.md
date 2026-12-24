@@ -811,6 +811,18 @@ See `docs/day-two-round/contract.md`.
 - **Amount.** The question names what is saved: "This is saved as ₹20. Send the right amount, like
   400. If ₹20 is right, just send your next spend."
 
+## Stopping AutoPay (24 December 2026)
+
+See `docs/safety-net-round/contract.md`.
+
+- "stop autopay", "cancel my subscription", "autopay बंद करो", "autopay നിർത്തൂ" and the like bring a card
+  with the day Premium lasts to: Yes, stop it, or Keep it. Typed "yes" and "no" count.
+- Yes cancels at Razorpay. If Razorpay can't be reached, FinBoy says AutoPay is still on.
+- It works while the diary is paused, and by voice.
+- STOP turns replies off, not AutoPay. For someone on AutoPay, its reply says so, and typing "stop
+  autopay" then stops it at once.
+- FinBoy doesn't bring it up otherwise.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or

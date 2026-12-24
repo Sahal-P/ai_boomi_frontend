@@ -552,3 +552,27 @@ timing and "ok" reaching Ask, only as documented there. One agent on feat/finboy
 finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor and finboy_billing;
 migration `0030_first_evening`; no new dependency. Hindi examples say "ऑटो 30", never "बस 30", which
 reads as "just 30". Logs carry kinds, stages and counts only.
+
+## Safety-net round — 24 December 2026
+
+From release 8ec0d04 the human asked for the next round. The WhatsApp token had expired and FinBoy sent
+nothing for 17 hours without anyone noticing, so this round covers SCRUM-86, 87 and 88, and switches on
+SCRUM-23.
+- **Watch job:** every 10 minutes it checks replies, the WhatsApp token, the 8 pm job and the off-server
+  backup, and emails `WARNING_EMAIL`. Admin System shows the same rows. A GitHub schedule opens the
+  site and the API from outside.
+- **Backup outside the server:** the nightly dump and `production.env`, encrypted to the owner's public key,
+  kept seven days in the private R2 bucket. The private key never reaches the server, R2 or the
+  repository.
+- **Stop AutoPay in WhatsApp**, in all three languages. The human chose that nobody is told before their
+  first charge; FinBoy mentions stopping only after STOP.
+- kavitha is the Malayalam voice. Own categories stay off until their Hindi and Malayalam lines have
+  had a native read.
+
+`docs/safety-net-round/contract.md` supersedes "backups stay on the server" and "secrets live only in
+`~/.config/finboy/secrets.env` and gitignored env files" (for the encrypted copy only) as documented there.
+One agent on feat/finboy-safety-net, in the finboy-own-categories worktree; loopback 8061/3061, disposable
+finboy_advisor and finboy_billing; migration `0031_watch`; no new dependency. The warning address stays out
+of the repository, which is public. Warnings, rows and logs carry counts, times and fixed words only.
+`whatsapp_phone_number_id` and `whatsapp_business_account_id` are secrets in Settings: use
+`.get_secret_value()`, and give tests stand-ins that mask them.

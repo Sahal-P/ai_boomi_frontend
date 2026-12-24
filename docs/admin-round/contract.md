@@ -217,3 +217,9 @@ Admins and Audit log rendered at 1440 px, and Households, the household sheet an
 - The CI live job's admin journey (`e2e/live.spec.ts`) runs only in GitHub Actions.
 - Billing-on actions (Premium days, pay links, AutoPay off) against the real API in a browser:
   covered by database tests and the browser double only.
+
+## Health on the System page (24 December 2026)
+
+System opens with a Health card: whether messages get replies, the WhatsApp token's last day, the 8 pm
+job and the backup outside the server. It shows what the watch job last found, and says when that job
+itself hasn't looked for half an hour. Counts and times only (`docs/safety-net-round/contract.md`).
