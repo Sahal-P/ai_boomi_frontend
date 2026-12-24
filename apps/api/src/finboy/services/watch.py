@@ -168,24 +168,31 @@ def places(session: Session, settings: Settings) -> Finding:
     return Finding("urgent" if left == 0 else "soon" if left <= FEW_PLACES else "ok")
 
 
-_noted: dict[Job, Outcome] = {}
+NOTE_EVERY = timedelta(minutes=10)
+_noted: dict[Job, tuple[Outcome, datetime]] = {}
+_worked: dict[Job, datetime] = {}  # exact, for the email; the row is up to 10 minutes behind
 
 
 def note(factory: sessionmaker[Session], found: Seen, now: datetime) -> None:
-    """After a message: keep which provider did what. One ordinary answer after another writes
-    nothing. Never raises: the message itself is already answered."""
+    """After a message: keep which provider did what. Ordinary answers are written once in ten
+    minutes at most. Never raises: the message itself is already answered."""
     for job, outcome in list(found.items()):
-        if outcome == "first" and _noted.get(job) == "first":
-            continue
+        last, at = _noted.get(job, (None, now))
+        if outcome == "first":
+            _worked[job] = now
+            if last == "first" and now - at < NOTE_EVERY:
+                continue
         try:
             with factory() as session:
-                saw(session, job, outcome, now)
-            _noted[job] = outcome
+                saw(session, job, outcome, now, worked=_worked.get(job))
+            _noted[job] = (outcome, now)
         except Exception:
             logger.error("watch.note_failed", extra={"stage": job, "outcome": "unavailable"})
 
 
-def saw(session: Session, name: Job, outcome: Outcome, now: datetime) -> None:
+def saw(
+    session: Session, name: Job, outcome: Outcome, now: datetime, *, worked: datetime | None = None
+) -> None:
     """Which provider heard a voice note or read an entry (services/standby.py). One failure may be
     a hiccup, so only a second in a row is a problem: "soon" while the backup does the job,
     "failing" when nobody can. It lasts until the first provider answers again."""
@@ -197,6 +204,7 @@ def saw(session: Session, name: Job, outcome: Outcome, now: datetime) -> None:
     row = session.get(WatchCheck, name, with_for_update=True, populate_existing=True)
     assert row is not None
     state: State = row.state  # type: ignore[assignment]
+    row.last_ok_at = worked or row.last_ok_at
     if outcome == "first":
         state, row.failures, row.last_ok_at = "ok", None, now
     elif outcome == "resting":

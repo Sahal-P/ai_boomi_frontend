@@ -396,19 +396,29 @@ def test_when_nobody_can_read_entries_it_is_told_every_day(desk) -> None:
     assert desk.look(ist(25, 18, 4)) == ["Entries are back with the usual provider"]
 
 
-def test_an_ordinary_answer_after_another_writes_nothing(desk) -> None:
+def test_ordinary_answers_are_written_once_in_ten_minutes_and_the_last_one_is_exact(desk) -> None:
     opened = MagicMock()
     opened.return_value.__enter__.return_value = desk.session
-    now = ist(24, 9)
-    for _ in range(3):
-        watch.note(opened, {"voice": "first"}, now)
+
+    def note(at: datetime, **found: str) -> None:
+        watch.note(opened, found, at)
+
+    for minute in (0, 3, 9):
+        note(ist(24, 9, minute), voice="first")
     assert opened.call_count == 1
-    watch.note(opened, {"voice": "backup"}, now)
-    watch.note(opened, {"voice": "first"}, now)
-    assert opened.call_count == 3
-    watch.note(opened, {}, now)
+    note(ist(24, 9, 10), voice="first")
+    note(ist(24, 9, 17), voice="first")
+    assert opened.call_count == 2  # the row says 9:10, but it last worked at 9:17
+    note(ist(24, 9, 18), voice="backup")
+    note(ist(24, 9, 20), voice="backup")
+    assert desk.look(ist(24, 9, 24)) == ["Voice notes have moved to the backup"]
+    assert "It last worked at 9:17 am on 24 December." in desk.emails[-1].text
+    note(ist(24, 9, 30), voice="first")
+    before = opened.call_count
+    note(ist(24, 9, 31))
+    assert opened.call_count == before
     opened.side_effect = RuntimeError("the database is away")
-    watch.note(opened, {"voice": "backup"}, now)  # the message is answered already
+    note(ist(24, 9, 40), voice="backup")  # the message is answered already
     assert desk.row("voice").state == "ok"
 
 

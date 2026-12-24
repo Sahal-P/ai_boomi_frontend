@@ -16,6 +16,7 @@ def rested_providers() -> None:
     """No provider is resting from an earlier test's outage."""
     standby._resting.clear()
     watch._noted.clear()
+    watch._worked.clear()
 
 
 @pytest.fixture
