@@ -8,8 +8,9 @@ import { PaymentResult, useReceipt } from "@/components/billing/payment-result";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
-import { confirmCheckout, getPayLink, type PayLink, startLinkCheckout } from "@/lib/api/billing";
+import { confirmCheckout, getPayLink, getReceipt, type PayLink, reportTrialStep, startLinkCheckout, type StopReason } from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
+import { isInAppBrowser } from "@/lib/in-app-browser";
 import { describeProblem, hasCode, type Problem } from "@/lib/messages";
 import { PAY_WORDS, TRIAL_OFFER_WORDS, payDate, trialChargeDate, type PayLanguage } from "@/lib/pay-copy";
 import { premiumUntil, rupees } from "@/lib/plan";
@@ -17,6 +18,7 @@ import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
 
 const ICONS = [Mic, MessageCircleQuestion, Camera, FileText] as const;
 const LANGUAGES: readonly PayLanguage[] = ["en", "hi", "ml"];
+const REASONS: readonly StopReason[] = ["app", "amount", "autopay", "later"];
 const TOKEN_KEY = "finboy-pay-link";
 // The token in memory too, for browsers that refuse session storage.
 let remembered: string | null = null;
@@ -36,13 +38,15 @@ function readToken(): string | null {
 }
 
 /** Keeps the token for this tab and takes it out of the address bar, so it never sits in history
- *  or reaches a server log. */
+ *  or reaches a server log. An app's own browser keeps it in the address: many can't open a payment
+ *  app, and "Open in Chrome" passes on only the address. */
 function keepToken(token: string) {
   try {
     sessionStorage.setItem(TOKEN_KEY, token);
   } catch {
     // Kept in memory instead (readToken).
   }
+  if (isInAppBrowser(navigator.userAgent)) return;
   history.replaceState(null, "", window.location.pathname + window.location.search);
 }
 
@@ -70,13 +74,16 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openTrial, setOpenTrial] = useState<{ id: string; waitMs: number } | null>(null);
-  const [useWhatsApp, setUseWhatsApp] = useState(false);
   const [reviewDate, setReviewDate] = useState(false);
+  // After Razorpay's window is closed unfinished: asking what stopped them, then their answer.
+  const [stopped, setStopped] = useState<"asking" | StopReason | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
   const trialWords = TRIAL_OFFER_WORDS[language];
   const trialOffer = link?.trial_offer;
+  // The household's number goes to Razorpay with Start, so nobody has to type it there.
+  const sharesNumber = link?.can_prefill_whatsapp === true;
   const expired = refused || (token === null && !payment);
 
   useEffect(() => {
@@ -102,20 +109,43 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     if (openTrial) window.location.replace(`/pay?payment=${openTrial.id}`);
   }, openTrial?.waitMs);
 
+  /** Someone who approved in their payment app may close the window before it says so. */
+  async function closedUnfinished(payToken: string, checkoutId: string) {
+    const receipt = await getReceipt(checkoutId).catch(() => null);
+    if (receipt?.status === "scheduled" || receipt?.status === "paid") {
+      router.replace(`/pay?payment=${checkoutId}`);
+      return;
+    }
+    reportTrialStep(payToken, { step: "closed" });
+    setStopped("asking");
+  }
+
+  function answer(reason: StopReason) {
+    if (token) reportTrialStep(token, { step: "stopped", reason });
+    setStopped(reason);
+  }
+
   async function pay() {
     if (!token) return;
     setBusy(true);
     setProblem(null);
     setReviewDate(false);
+    setStopped(null);
     try {
       await loadRazorpay();
-      const checkout = await startLinkCheckout(token, useWhatsApp, trialOffer?.token);
+      const checkout = await startLinkCheckout(token, sharesNumber, trialOffer?.token);
       if (trialOffer) {
         const untilExpiry = Date.parse(trialOffer.expires_at) - Date.now();
         setOpenTrial({ id: checkout.checkout_id, waitMs: Math.max(0, untilExpiry) + 60_000 });
       }
-      const authorization = await openRazorpay(checkout);
-      if (!authorization) return;
+      const authorization = await openRazorpay(checkout, {
+        hindi: language === "hi",
+        ...(trialOffer ? { onFailed: (failure) => reportTrialStep(token, { step: "failed", failure }) } : {}),
+      });
+      if (!authorization) {
+        if (trialOffer) await closedUnfinished(token, checkout.checkout_id);
+        return;
+      }
       try {
         await confirmCheckout(authorization, token);
       } finally {
@@ -142,19 +172,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     ? `https://wa.me/${link.whatsapp_number}`
     : null;
 
-  const phoneOption = link?.can_prefill_whatsapp && (
-    <label className="flex items-start gap-2 text-sm">
-      <input
-        type="checkbox"
-        className="mt-1 size-4 accent-amber-500"
-        checked={useWhatsApp}
-        disabled={busy}
-        onChange={(event) => setUseWhatsApp(event.target.checked)}
-      />
-      {words.prefillWhatsApp}
-    </label>
-  );
-
   if (!payment && !expired && plan?.awaiting_trial) {
     return (
       <main className="grid min-h-dvh place-items-center bg-neutral-950 px-4 py-8 text-neutral-100" lang={language}>
@@ -172,12 +189,56 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
           <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
             {trialOffer && plan.can_pay && (
               <>
-                <p id="trial-payment-terms" className="text-sm leading-relaxed text-neutral-200">
-                  {trialWords.verification} {trialWords.first}{" "}
-                  <strong className="text-white">{trialChargeDate(trialOffer.first_charge_at, language)} (IST)</strong>.{" "}
-                  {trialWords.cancel}
-                </p>
-                {phoneOption}
+                <div id="trial-payment-terms" className="space-y-3 border-t border-neutral-700 pt-5 text-sm leading-relaxed text-neutral-200">
+                  <ol className="space-y-3">
+                    {[
+                      trialWords.choose,
+                      trialWords.approve,
+                      <>
+                        {trialWords.until.before}
+                        <strong className="text-white">{trialChargeDate(trialOffer.first_charge_at, language)}</strong>
+                        {trialWords.until.after}
+                      </>,
+                    ].map((step, index) => (
+                      <li key={index} className="flex items-start gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-6 shrink-0 place-items-center rounded-full bg-neutral-700 text-xs font-semibold text-white tabular-nums"
+                        >
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 pt-0.5">{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p>{trialWords.stop}</p>
+                  {sharesNumber && <p>{words.numberShared}</p>}
+                </div>
+                {stopped && (
+                  <div role="status" className="rounded-2xl border border-neutral-600 bg-neutral-800 p-4">
+                    {stopped === "asking" ? (
+                      <>
+                        <p className="font-semibold">{trialWords.question}</p>
+                        <div className="mt-3 grid gap-2">
+                          {REASONS.map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => answer(reason)}
+                              className="min-h-11 rounded-xl border border-neutral-500 px-4 py-2 text-left text-sm hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+                            >
+                              {trialWords.reasons[reason]}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-sm leading-relaxed">
+                        {stopped === "app" && isInAppBrowser(navigator.userAgent) ? trialWords.otherBrowser : trialWords.thanks}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {reviewDate && <p role="status" className="text-sm text-amber-300">{trialWords.refreshed}</p>}
                 <button
                   type="submit"
@@ -283,7 +344,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                       : words.next(payDate(until, language))}
                   </p>
                 )}
-                {phoneOption}
                 {problem && <ProblemNotice problem={problem} />}
                 <Button type="submit" size="lg" className="w-full" disabled={busy}>
                   {busy ? (
@@ -297,7 +357,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-sunflower-ink">
                   <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {words.secure} {words.autopay}{" "}
+                    {words.secure} {words.autopay} {sharesNumber && <>{words.numberShared} </>}
                     <Link href="/terms" className="underline underline-offset-2">
                       {words.terms}
                     </Link>{" "}

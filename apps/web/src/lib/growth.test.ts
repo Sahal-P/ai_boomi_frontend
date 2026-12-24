@@ -10,6 +10,9 @@ import {
   rampStep,
   showsLabel,
   signed,
+  trialFailures,
+  trialReasons,
+  trialSteps,
 } from "./growth.ts";
 
 test("points are named for their day, week or month, and the running one says so far", () => {
@@ -69,4 +72,18 @@ test("the funnel gives each step's share of the step before and of page opens", 
   const none = { opened: 0, tapped: 0, signed_up: 0, agreed: 0, first_record: 0 };
   const empty = funnelSteps({ ...none, direct_signed_up: 0, direct_agreed: 0, direct_first_record: 0 });
   assert.ok(empty.slice(1).every((step) => step.ofPrevious === "—" && step.ofOpened === "—"));
+});
+
+test("a trial set-up's steps are shares of the cards sent, and its reasons come most common first", () => {
+  const setup = {
+    sent: 87, opened: 40, started: 14, tried: 5, finished: 3, in_app: 9,
+    reasons: { later: 2, app: 6, amount: 2 }, failures: { timed_out: 1 },
+  };
+  assert.deepEqual(
+    trialSteps(setup).map((step) => [step.key, step.count, step.ofPrevious, step.ofOpened]),
+    [["sent", 87, null, null], ["opened", 40, "46%", "46%"], ["started", 14, "35%", "16%"], ["tried", 5, "36%", "6%"], ["finished", 3, "60%", "3%"]],
+  );
+  assert.deepEqual(trialReasons(setup).map((row) => row.count), [6, 2, 2]);
+  assert.equal(trialReasons(setup)[0]?.label, "Payment app didn't open");
+  assert.deepEqual(trialFailures(setup), [{ label: "Timed out", count: 1 }]);
 });

@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from "@playwright/test";
-import { PLAN_NOW } from "./support/fake-api.ts";
+import { type FakeFinBoyApi, PLAN_NOW } from "./support/fake-api.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 // Subscription round (docs/subscription-round/contract.md). Plans, payments and links are the
@@ -11,14 +11,20 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(PLAN_NOW));
 });
 
-async function interceptRazorpay(page: Page, dismiss = false) {
+/** Razorpay's window: pays at once, is closed, or refuses the payment and is then closed. */
+async function interceptRazorpay(page: Page, dismiss = false, refuses = false) {
   await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
     await route.fulfill({ contentType: "text/javascript", body: `
       window.Razorpay = class {
         constructor(options) { this.options = options; }
+        on(event, heard) { if (event === "payment.failed") this.failed = heard; }
         open() {
+          document.documentElement.dataset.razorpayTestLanguage = this.options.config?.display.language ?? "none";
           if (this.options.prefill?.contact) {
             document.documentElement.dataset.razorpayTestContact = this.options.prefill.contact;
+          }
+          if (${refuses}) {
+            this.failed?.({ error: { reason: "payment_declined", description: "someone@bank refused" } });
           }
           if (${dismiss}) {
             this.options.modal.ondismiss();
@@ -262,12 +268,15 @@ test.describe("a WhatsApp pay link", () => {
     await expect(page).toHaveURL(/\/pay$/);
     await expect(page.getByText("/ महीना")).toBeVisible();
     await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByText("आपका WhatsApp नंबर Razorpay को दिया जाएगा, ताकि आपको लिखना न पड़े।")).toBeVisible();
     api.receipt = "scheduled";
     await page.getByRole("button", { name: "भुगतान कर आगे बढ़ें" }).click();
     await expect(page).toHaveURL(/\/pay\?payment=/);
     await expect(page.getByRole("heading", { name: "सदस्यता तय है" })).toBeVisible();
     expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
-      .toEqual({ token: "hi-link", provider: "razorpay" });
+      .toEqual({ token: "hi-link", provider: "razorpay", prefill_whatsapp: true });
+    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
+    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-language", "hi");
   });
 
   test("speaks Malayalam, and says plainly when a link has expired", async ({ page }) => {
@@ -292,24 +301,6 @@ test.describe("a WhatsApp pay link", () => {
       "href",
       "https://wa.me/919000000099",
     );
-  });
-});
-
-test.describe("signed-in WhatsApp checkout", () => {
-  test.use({ scenario: { authRequired: true, signedIn: true, plan: "trial" } });
-
-  test("the linked mobile number is editable and prefilled only after opt-in", async ({ page, api }) => {
-    await interceptRazorpay(page);
-    await page.goto("/pay#en-link");
-    const consent = page.getByRole("checkbox", { name: "Use my linked WhatsApp number at Razorpay checkout" });
-    await expect(consent).toBeVisible();
-    await expect(consent).not.toBeChecked();
-    await consent.check();
-    await page.getByRole("button", { name: "Pay and Continue" }).click();
-    await expect(page).toHaveURL(/\/pay\?payment=/);
-    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
-    expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
-      .toEqual({ token: "en-link", provider: "razorpay", prefill_whatsapp: true });
   });
 });
 
@@ -348,10 +339,13 @@ test("the pages Razorpay checks are public, linked from each other and fit a pho
 test.describe("the WhatsApp signup trial", () => {
   test.use({ scenario: { authRequired: true, signedIn: false, plan: "awaiting-trial" } });
 
-  for (const [language, label, started] of [
-    ["en", "Start My Free Trial", "Trial started"],
-    ["hi", "मेरा मुफ़्त ट्रायल शुरू करें", "मुफ़्त ट्रायल शुरू हो गया"],
-    ["ml", "സൗജന്യ ട്രയൽ തുടങ്ങൂ", "ട്രയൽ തുടങ്ങി"],
+  const steps = (api: FakeFinBoyApi) =>
+    api.requests.filter((item) => item.path === "/api/v1/billing/link/step").map(({ body }) => body);
+
+  for (const [language, label, started, number] of [
+    ["en", "Start My Free Trial", "Trial started", "Razorpay gets your WhatsApp number, so you needn't type it."],
+    ["hi", "मेरा मुफ़्त ट्रायल शुरू करें", "मुफ़्त ट्रायल शुरू हो गया", "आपका WhatsApp नंबर Razorpay को दिया जाएगा"],
+    ["ml", "സൗജന്യ ട്രയൽ തുടങ്ങൂ", "ട്രയൽ തുടങ്ങി", "നിങ്ങളുടെ WhatsApp നമ്പർ Razorpay-ക്ക് നൽകും"],
   ] as const) {
     test(`shows the ${language} trial terms and verifies setup`, async ({ page, api }) => {
       await interceptRazorpay(page);
@@ -359,21 +353,93 @@ test.describe("the WhatsApp signup trial", () => {
       await page.goto(`/pay#${language}-link`);
       const main = page.locator("main");
       await expect(main).toHaveAttribute("lang", language);
-      await expect(main.getByRole("listitem")).toHaveCount(3);
-      const date = new Intl.DateTimeFormat(`${language}-IN`, {
-        dateStyle: "long", timeStyle: "short", timeZone: "Asia/Kolkata",
-      }).format(new Date(api.trialOffer.first_charge_at));
+      await expect(main.getByRole("listitem")).toHaveCount(6); // three benefits, three steps
+      const date = new Intl.DateTimeFormat(`${language}-IN`, { dateStyle: "long", timeZone: "Asia/Kolkata" })
+        .format(new Date(api.trialOffer.first_charge_at));
       const button = main.getByRole("button", { name: label });
       await expect(button).toHaveAccessibleDescription(new RegExp(date.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-      await expect(page.getByText(/₹5.*₹99/)).toBeVisible();
+      await expect(main.getByRole("listitem").filter({ hasText: "₹5" })).toHaveCount(1);
+      await expect(main.getByRole("listitem").filter({ hasText: date })).toContainText("₹99");
+      await expect(main).toContainText(number);
       expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       await button.click();
       await expect(page.getByRole("heading", { name: started })).toBeVisible();
       await expect(page.locator('a[href="https://wa.me/919000000099"]')).toBeVisible();
       expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
-        .toEqual({ token: `${language}-link`, provider: "razorpay", trial_offer: api.trialOffer.token });
+        .toEqual({ token: `${language}-link`, provider: "razorpay", prefill_whatsapp: true, trial_offer: api.trialOffer.token });
+      // Razorpay has Hindi but no Malayalam.
+      await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-language", language === "hi" ? "hi" : "none");
+      await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
     });
   }
+
+  for (const [language, start, question, answer, reason, thanks] of [
+    ["en", "Start My Free Trial", "Not finished yet. What stopped you?", "I don't want AutoPay", "autopay", "Thanks. You can try again any time."],
+    ["hi", "मेरा मुफ़्त ट्रायल शुरू करें", "अभी पूरा नहीं हुआ। क्या रुकावट आई?", "₹5 नहीं देने हैं", "amount", "धन्यवाद। आप कभी भी फिर कोशिश कर सकते हैं।"],
+    ["ml", "സൗജന്യ ട്രയൽ തുടങ്ങൂ", "ഇത് പൂർത്തിയായില്ല. എന്തായിരുന്നു തടസ്സം?", "പേയ്മെന്റ് ആപ്പ് തുറന്നില്ല", "app", "നന്ദി. എപ്പോൾ വേണമെങ്കിലും വീണ്ടും ശ്രമിക്കാം."],
+  ] as const) {
+    test(`asks once in ${language} what stopped them, and lets them try again`, async ({ page, api }) => {
+      await interceptRazorpay(page, true);
+      api.receipt = "started";
+      await page.goto(`/pay#${language}-link`);
+      const status = page.getByRole("status");
+      await expect(status).toHaveCount(0);
+      await page.getByRole("button", { name: start }).click();
+      await expect(status).toContainText(question);
+      await expect(status.getByRole("button")).toHaveCount(4);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await status.getByRole("button", { name: answer }).click();
+      await expect(status).toHaveText(thanks);
+      await expect.poll(() => steps(api)).toEqual([
+        { token: `${language}-link`, step: "closed" },
+        { token: `${language}-link`, step: "stopped", reason },
+      ]);
+      // The second try starts clean.
+      await interceptRazorpay(page);
+      await page.reload();
+      await page.getByRole("button", { name: start }).click();
+      await expect(page).toHaveURL(/\/pay\?payment=/);
+    });
+  }
+
+  test("a refused payment is told as a code, never with the bank's words", async ({ page, api }) => {
+    await interceptRazorpay(page, true, true);
+    api.receipt = "started";
+    await page.goto("/pay#en-link");
+    await page.getByRole("button", { name: "Start My Free Trial" }).click();
+    await expect(page.getByRole("status")).toContainText("What stopped you?");
+    await expect.poll(() => steps(api)).toEqual([
+      { token: "en-link", step: "failed", failure: "declined" },
+      { token: "en-link", step: "closed" },
+    ]);
+    expect(JSON.stringify(api.requests)).not.toContain("someone@bank");
+  });
+
+  test("closing the window after approving in the payment app shows the result, not the question", async ({ page, api }) => {
+    await interceptRazorpay(page, true);
+    api.receipt = "scheduled";
+    await page.goto("/pay#en-link");
+    await page.getByRole("button", { name: "Start My Free Trial" }).click();
+    await expect(page.getByRole("heading", { name: "Trial started" })).toBeVisible();
+    expect(steps(api)).toEqual([]);
+  });
+
+  test.describe("in an app's own browser", () => {
+    test.use({
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 15; SM-A155F; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36",
+    });
+
+    test("the link stays in the address, so Open in Chrome works, and the page says to use it", async ({ page, api }) => {
+      await interceptRazorpay(page, true);
+      api.receipt = "started";
+      await page.goto("/pay#en-link");
+      await page.getByRole("button", { name: "Start My Free Trial" }).click();
+      await page.getByRole("status").getByRole("button", { name: "My payment app didn't open" }).click();
+      await expect(page.getByRole("status")).toHaveText("Tap ⋮ at the top, choose Open in Chrome, then try again.");
+      await expect(page).toHaveURL(/\/pay#en-link$/);
+    });
+  });
 
   test("shows a verified trial when Razorpay stays on its processing screen", async ({ page, api }) => {
     await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {

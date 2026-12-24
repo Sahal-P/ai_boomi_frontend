@@ -258,7 +258,7 @@ export class FakeFinBoyApi {
   plan: Json | null;
   /** What PayU's answer is when the app next asks about a payment. */
   trialOffer = { token: "synthetic-trial-offer", expires_at: "2026-11-25T12:00:00+05:30", first_charge_at: "2026-12-25T12:00:00+05:30" };
-  receipt: "paid" | "scheduled" | "pending" | "failed" = "paid";
+  receipt: "started" | "paid" | "scheduled" | "pending" | "failed" = "paid";
   payments: Json[] = [];
   admin: FakeAdminApi;
   private statements = new Map<string, { rows: Tx[]; polls: number }>();
@@ -385,11 +385,12 @@ export class FakeFinBoyApi {
     const ok = (value: unknown): FakeResponse => ({ status: 200, body: value });
     const plan = this.plan;
     if (!plan) return envelope(503, "billing_unavailable");
+    if (path === "/api/v1/billing/link/step") return { status: 204 };
     if (path === "/api/v1/billing/link" || path === "/api/v1/billing/link/checkout") {
       const language = LINKS[String(body.token ?? "")];
       if (!language) return envelope(410, "link_expired");
       return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({
-        language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: this.signedIn,
+        language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: true,
         trial_offer: plan.awaiting_trial ? this.trialOffer : null,
       });
     }
@@ -427,7 +428,7 @@ export class FakeFinBoyApi {
     return { status: 200, body: {
       checkout_id: id, key_id: "rzp_test_synthetic", subscription_id: "sub_synthetic",
       first_charge_at: plan.awaiting_trial ? this.trialOffer.first_charge_at : plan.trial_ends_at,
-      prefill_contact: this.signedIn && body.prefill_whatsapp === true ? "+919000000071" : null,
+      prefill_contact: body.prefill_whatsapp === true ? "+919000000071" : null,
     } };
   }
 
@@ -469,6 +470,7 @@ export class FakeFinBoyApi {
       "/api/v1/billing/link",
       "/api/v1/billing/link/checkout",
       "/api/v1/billing/link/checkout/confirm",
+      "/api/v1/billing/link/step",
     ].includes(path);
     if (this.authRequired && !open && !this.signedIn) return envelope(401, "authentication_required");
     if (["POST", "PATCH", "DELETE"].includes(method) && request.origin !== appOrigin) return envelope(403, "origin_not_allowed");

@@ -7,17 +7,17 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
-from finboy.api.deps import DB, CurrentUser, current_user_id
+from finboy.api.deps import DB, CurrentUser
 from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.core.languages import Language
 from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, Subscription
-from finboy.services.billing import checkout, contact, links, mandates, razorpay, trial
+from finboy.services.billing import checkout, contact, links, mandates, razorpay, setups, trial
 from finboy.services.billing.views import PlanView, plan_view
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,22 @@ class LinkInput(BaseModel):
 class LinkStartInput(StartInput, LinkInput):
     prefill_whatsapp: bool = False
     trial_offer: str | None = Field(default=None, max_length=512)
+
+
+class LinkStepInput(LinkInput):
+    """What happened in Razorpay's window, told by the pay page: fixed codes only."""
+
+    step: Literal["closed", "failed", "stopped"]
+    failure: setups.Failure | None = None
+    reason: setups.Reason | None = None
+
+    @model_validator(mode="after")
+    def _one_code(self) -> LinkStepInput:
+        if (self.failure is not None) != (self.step == "failed"):
+            raise ValueError("failure")
+        if (self.reason is not None) != (self.step == "stopped"):
+            raise ValueError("reason")
+        return self
 
 
 class Confirmation(BaseModel):
@@ -89,6 +105,7 @@ class LinkView(BaseModel):
     plan: PlanView
     # FinBoy's public WhatsApp number, for "Back to WhatsApp".
     whatsapp_number: str | None
+    # The household's number goes to Razorpay with Start, so the page says so first.
     can_prefill_whatsapp: bool = False
     trial_offer: trial.TrialOffer | None = None
 
@@ -133,21 +150,15 @@ def start_checkout(
     return _started(session, _settings(request), user_id, "web")
 
 
-def _signed_household(request: Request, session: Session) -> UUID | None:
-    if getattr(request.state, "claim", None) is None:
-        return None
-    try:
-        return current_user_id(request, session)
-    except AccessError:
-        return None
-
-
 @router.post("/billing/link")
 def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
     settings = _settings(request)
-    signed = _signed_household(request, session)
     holder = links.read(session, settings, body.token)
     plan = _plan(session, settings, holder.user_id)
+    if plan.awaiting_trial:
+        agent = request.headers.get("user-agent", "")
+        setups.opened(session, holder.user_id, agent, datetime.now(UTC))
+        session.commit()
     return LinkView(
         language=holder.language,
         plan=plan,
@@ -160,25 +171,41 @@ def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
         if plan.awaiting_trial and plan.can_pay
         else None,
         whatsapp_number=settings.whatsapp_public_number,
-        can_prefill_whatsapp=signed == holder.user_id
-        and contact.linked_whatsapp_number(session, settings, holder.user_id) is not None,
+        can_prefill_whatsapp=contact.linked_whatsapp_number(session, settings, holder.user_id)
+        is not None,
     )
 
 
 @router.post("/billing/link/checkout")
 def link_checkout(body: LinkStartInput, request: Request, session: DB) -> CheckoutView:
     settings = _settings(request)
-    signed = _signed_household(request, session) if body.prefill_whatsapp else None
     holder = links.read(session, settings, body.token, lock=True)
-    # A payment link is transferable. Prefill requires the matching household session as well.
+    # The link goes only to the household's own chat, so its holder may see the household's number
+    # in Razorpay's window: typing it first is where people left (docs/trial-setup-round).
     phone = (
         contact.linked_whatsapp_number(session, settings, holder.user_id)
-        if signed == holder.user_id
+        if body.prefill_whatsapp
         else None
     )
     result = _started(session, settings, holder.user_id, "link", body.trial_offer)
+    if body.trial_offer is not None:
+        setups.started(session, holder.user_id, datetime.now(UTC))
+        session.commit()
     result.prefill_contact = phone
     return result
+
+
+@router.post("/billing/link/step", status_code=204)
+def link_step(body: LinkStepInput, request: Request, session: DB) -> None:
+    holder = links.read(session, _settings(request), body.token)
+    now = datetime.now(UTC)
+    if body.failure is not None:
+        setups.failed(session, holder.user_id, body.failure, now)
+    elif body.reason is not None:
+        setups.stopped(session, holder.user_id, body.reason)
+    else:
+        setups.closed(session, holder.user_id, now)
+    session.commit()
 
 
 def _receipt(session: Session, enrollment: RazorpayEnrollment) -> ReceiptView:

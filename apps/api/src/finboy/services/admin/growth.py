@@ -8,7 +8,7 @@ only: nothing here reads an amount, a payee or a message.
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import median
 from typing import Literal
@@ -29,8 +29,10 @@ from finboy.services.admin.views import (
     GrowthPeriod,
     GrowthPoint,
     GrowthSummary,
+    GrowthTrialSetup,
     GrowthUnit,
 )
+from finboy.services.billing import setups
 
 CohortUnit = Literal["week", "month"]
 # Each period: its unit, how many of them are shown, and how its retention grid groups joiners.
@@ -131,6 +133,7 @@ def assemble(
     activity: dict[UUID, set[date]],
     saved: Iterable[tuple[UUID, date, int]],
     funnel: GrowthFunnel,
+    trial_setup: GrowthTrialSetup | None = None,
 ) -> Growth:
     """The page from plain inputs. Activity and records count from the day a household agreed;
     an erased household's activity went with it, so it counts as joined, then left."""
@@ -206,6 +209,7 @@ def assemble(
         ),
         points=[point(span) for span in shown if first is not None and span.end >= first],
         funnel=funnel,
+        trial_setup=trial_setup,
         cohorts=cohorts,
     )
 
@@ -317,11 +321,13 @@ def growth(session: Session, period: GrowthPeriod, now: datetime) -> Growth:
     since = datetime.combine(
         min(floor(shown[0].start, cohort_unit), today - timedelta(days=6)), time(), IST
     )
+    first_shown = datetime.combine(shown[0].start, time(), IST)
     return assemble(
         period,
         today,
         members(session, now),
         activity(session, since),
         saved(session, since),
-        funnel_totals(visits.funnel(session, datetime.combine(shown[0].start, time(), IST))),
+        funnel_totals(visits.funnel(session, first_shown)),
+        GrowthTrialSetup(**asdict(setups.totals(session, first_shown, _self_serve()))),
     )

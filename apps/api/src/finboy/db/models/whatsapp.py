@@ -74,7 +74,7 @@ class WhatsAppReceipt(Base):
             "'record_changed','amount_unclear','statement_unavailable','signup_full',"
             "'login_expired','usage_limit','web_not_available','invalid_document',"
             "'document_unavailable','premium_required','date_unclear','reply_unclear',"
-            "'prompt_answered','prompt_replaced')",
+            "'prompt_answered','prompt_replaced','speech_unavailable')",
             name="error_code",
         ),
         Index("ix_whatsapp_receipts_state_received_at", "state", "received_at"),

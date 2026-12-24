@@ -17,6 +17,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from finboy.services.billing.plans import Renewal, State
+from finboy.services.billing.setups import Failure, Reason
 
 Kind = Literal["owner", "pilot", "self_serve", "pending", "former_pilot"]
 Status = Literal["active", "suspended", "deleted"]
@@ -272,6 +273,21 @@ class GrowthFunnel(BaseModel):
     direct_first_record: int
 
 
+class GrowthTrialSetup(BaseModel):
+    """Households whose Start My Free Trial card first went out in the period, and how far they got
+    with it (docs/trial-setup-round/contract.md). `tried` is anyone Razorpay took a payment attempt
+    from; `in_app` opened the page in an app's own browser."""
+
+    sent: int
+    opened: int
+    started: int
+    tried: int
+    finished: int
+    in_app: int
+    reasons: dict[Reason, int]
+    failures: dict[Failure, int]
+
+
 class GrowthCohort(BaseModel):
     """Households that agreed in one week or month, and how many were active in each week or
     month from then; the last is the running one, so far."""
@@ -289,6 +305,7 @@ class Growth(BaseModel):
     summary: GrowthSummary
     points: list[GrowthPoint]
     funnel: GrowthFunnel
+    trial_setup: GrowthTrialSetup | None = None
     cohorts: list[GrowthCohort]
 
 
@@ -312,13 +329,14 @@ class HealthRow(BaseModel):
     """What the watch job last found (docs/safety-net-round/contract.md); "off" before its first
     look, or while that part of FinBoy is switched off."""
 
-    name: Literal["replies", "token", "evening", "backup"]
+    name: Literal["replies", "token", "evening", "backup", "voice", "entries", "places"]
     state: Literal["ok", "soon", "urgent", "failing", "off"]
     since: datetime | None = None
     checked_at: datetime | None = None
     last_ok_at: datetime | None = None
     expires_at: datetime | None = None
     failures: int | None = None
+    left: int | None = None  # places for new households
 
 
 class SystemStatus(BaseModel):

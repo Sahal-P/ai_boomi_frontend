@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="23 December 2026">
+    <LegalPage title="Privacy Policy" updated="24 December 2026">
       <p>
         FinBoy helps you keep track of your own money: what came in, what went out and what is due.
         This page says exactly what we keep, what we never keep, and how to delete everything.
@@ -84,9 +84,12 @@ export default function PrivacyPolicyPage() {
           (at most 80 characters per field) that show where a figure came from.
         </li>
         <li>
-          If you pay for Premium: Razorpay collects receipt contact details in its checkout.
-          FinBoy keeps your plan dates and payment records, including the amount, status, coverage,
-          payment method and provider reference.
+          If you set up Premium: Razorpay collects receipt contact details in its checkout. When you
+          start from WhatsApp, FinBoy gives Razorpay your WhatsApp number, so you don&apos;t have to
+          type it. FinBoy keeps your plan dates and payment records, including the amount, status,
+          coverage, payment method and provider reference. It also keeps how far you got with starting
+          your free trial: the times, why a payment failed, what you said stopped you and the kind of
+          browser you used.
         </li>
       </ul>
 
@@ -121,7 +124,7 @@ export default function PrivacyPolicyPage() {
         (spoken English and Hindi replies), Meta (delivering WhatsApp messages), Cloudflare
         (storing the voice notes and photos FinBoy keeps, if you agree, and feedback screenshots) and Google (sign-in and, if
         you connect it, Gmail). If you pay for Premium, Razorpay processes the payment and
-        receives your email address and phone number for the receipt. FinBoy never sells your data
+        receives your phone number, and your email address if it asks for one. FinBoy never sells your data
         and never shows ads.
       </p>
       <p>

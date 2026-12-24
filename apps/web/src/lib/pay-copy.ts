@@ -1,6 +1,8 @@
 // The WhatsApp pay page in the conversation's language (docs/subscription-round/contract.md).
 // The rest of the web app is English; this page is opened from a Hindi or Malayalam chat.
 
+import type { StopReason } from "./api/billing.ts";
+
 export type PayLanguage = "en" | "hi" | "ml";
 
 const LOCALES: Record<PayLanguage, string> = { en: "en-IN", hi: "hi-IN", ml: "ml-IN" };
@@ -22,7 +24,7 @@ export type PayWords = {
   next: (date: string) => string;
   pay: string;
   opening: string;
-  prefillWhatsApp: string;
+  numberShared: string;
   secure: string;
   autopay: string;
   unavailable: string;
@@ -68,7 +70,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `Your next month starts on ${date}, when this one ends.`,
     pay: "Pay and Continue",
     opening: "Opening Razorpay…",
-    prefillWhatsApp: "Use my linked WhatsApp number at Razorpay checkout",
+    numberShared: "Razorpay gets your WhatsApp number, so you needn't type it.",
     secure: "Secure payment with Razorpay.",
     autopay: "Renews monthly. Cancel any time.",
     unavailable: "New subscriptions are temporarily unavailable.",
@@ -112,7 +114,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `आपका अगला महीना ${date} से शुरू होगा, जब यह ख़त्म होगा।`,
     pay: "भुगतान कर आगे बढ़ें",
     opening: "Razorpay खुल रहा है…",
-    prefillWhatsApp: "Razorpay चेकआउट पर मेरा लिंक किया हुआ WhatsApp नंबर इस्तेमाल करें",
+    numberShared: "आपका WhatsApp नंबर Razorpay को दिया जाएगा, ताकि आपको लिखना न पड़े।",
     secure: "Razorpay से सुरक्षित भुगतान।",
     autopay: "हर महीने नवीनीकरण होगा। कभी भी बंद करें।",
     unavailable: "नए सब्सक्रिप्शन अभी उपलब्ध नहीं हैं।",
@@ -156,7 +158,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `നിങ്ങളുടെ അടുത്ത മാസം ${date}-ന് തുടങ്ങും, ഇത് തീരുമ്പോൾ.`,
     pay: "പണമടച്ച് തുടരൂ",
     opening: "Razorpay തുറക്കുന്നു…",
-    prefillWhatsApp: "Razorpay ചെക്കൗട്ടിൽ എന്റെ ലിങ്ക് ചെയ്ത WhatsApp നമ്പർ ഉപയോഗിക്കുക",
+    numberShared: "നിങ്ങളുടെ WhatsApp നമ്പർ Razorpay-ക്ക് നൽകും, അതുകൊണ്ട് നിങ്ങൾ എഴുതേണ്ട.",
     secure: "Razorpay വഴിയുള്ള സുരക്ഷിത പേയ്മെന്റ്.",
     autopay: "മാസംതോറും പുതുക്കും. എപ്പോൾ വേണമെങ്കിലും നിർത്താം.",
     unavailable: "പുതിയ സബ്സ്ക്രിപ്ഷനുകൾ ഇപ്പോൾ ലഭ്യമല്ല.",
@@ -194,9 +196,14 @@ export const TRIAL_OFFER_WORDS = {
     lead: "Enjoy 30 days of full Premium access.",
     benefits: ["No subscription fee for 30 days", "Cancel anytime", "₹99/month after your trial"],
     start: "Start My Free Trial",
-    verification: "Razorpay may debit ₹5 to verify your payment method and will automatically refund it.",
-    first: "Your first subscription payment of ₹99 is on",
-    cancel: "Cancel before then to avoid that debit.",
+    choose: "Choose Google Pay, PhonePe or another UPI app.",
+    approve: "Approve ₹5. It only checks the payment, and Razorpay refunds it automatically.",
+    until: { before: "Nothing more is charged until ", after: ". After that it's ₹99 a month." },
+    stop: 'To stop, send "stop autopay" on WhatsApp before then.',
+    question: "Not finished yet. What stopped you?",
+    reasons: { app: "My payment app didn't open", amount: "I don't want to pay ₹5", autopay: "I don't want AutoPay", later: "Later" },
+    thanks: "Thanks. You can try again any time.",
+    otherBrowser: "Tap ⋮ at the top, choose Open in Chrome, then try again.",
     refreshed: "The offer expired. Review the new payment date before continuing.",
   },
   hi: {
@@ -204,9 +211,14 @@ export const TRIAL_OFFER_WORDS = {
     lead: "30 दिनों तक Premium की सभी सुविधाएँ पाएं।",
     benefits: ["30 दिनों तक कोई सदस्यता शुल्क नहीं", "कभी भी रद्द करें", "ट्रायल के बाद ₹99 प्रति माह"],
     start: "मेरा मुफ़्त ट्रायल शुरू करें",
-    verification: "भुगतान विधि की पुष्टि के लिए Razorpay ₹5 काट सकता है और उसे अपने-आप वापस कर देगा।",
-    first: "पहला ₹99 सदस्यता भुगतान",
-    cancel: "इस तारीख से पहले रद्द करें ताकि भुगतान न कटे।",
+    choose: "Google Pay, PhonePe या कोई और UPI ऐप चुनिए।",
+    approve: "₹5 मंज़ूर कीजिए। यह सिर्फ़ जाँच के लिए है, Razorpay इसे अपने-आप लौटा देगा।",
+    until: { before: "", after: " तक और कोई पैसा नहीं कटेगा। उसके बाद ₹99 महीना।" },
+    stop: 'बंद करना हो, तो उससे पहले WhatsApp पर "autopay बंद करो" भेजिए।',
+    question: "अभी पूरा नहीं हुआ। क्या रुकावट आई?",
+    reasons: { app: "पेमेंट ऐप नहीं खुला", amount: "₹5 नहीं देने हैं", autopay: "AutoPay नहीं चाहिए", later: "बाद में" },
+    thanks: "धन्यवाद। आप कभी भी फिर कोशिश कर सकते हैं।",
+    otherBrowser: "ऊपर ⋮ दबाइए, Open in Chrome चुनिए, फिर कोशिश कीजिए।",
     refreshed: "ऑफ़र की अवधि खत्म हो गई। जारी रखने से पहले नई भुगतान तारीख देखें।",
   },
   ml: {
@@ -214,20 +226,27 @@ export const TRIAL_OFFER_WORDS = {
     lead: "30 ദിവസം എല്ലാ Premium സൗകര്യങ്ങളും ഉപയോഗിക്കൂ.",
     benefits: ["30 ദിവസം സബ്സ്ക്രിപ്ഷൻ ഫീസ് ഇല്ല", "എപ്പോൾ വേണമെങ്കിലും റദ്ദാക്കാം", "ട്രയലിന് ശേഷം മാസം ₹99"],
     start: "സൗജന്യ ട്രയൽ തുടങ്ങൂ",
-    verification: "പേയ്മെന്റ് രീതി പരിശോധിക്കാൻ Razorpay ₹5 ഈടാക്കിയേക്കാം. അത് സ്വയമേവ തിരികെ നൽകും.",
-    first: "ആദ്യ ₹99 സബ്സ്ക്രിപ്ഷൻ പേയ്മെന്റ്",
-    cancel: "ആ തുക ഈടാക്കാതിരിക്കാൻ അതിനു മുമ്പ് റദ്ദാക്കൂ.",
+    choose: "Google Pay, PhonePe അല്ലെങ്കിൽ മറ്റൊരു UPI ആപ്പ് തിരഞ്ഞെടുക്കൂ.",
+    approve: "₹5 അംഗീകരിക്കൂ. ഇത് പരിശോധനയ്ക്ക് മാത്രമാണ്, Razorpay ഇത് തനിയെ തിരികെ നൽകും.",
+    until: { before: "", after: " വരെ മറ്റൊന്നും ഈടാക്കില്ല. അതിനുശേഷം മാസം ₹99." },
+    stop: 'നിർത്താൻ, അതിനുമുമ്പ് WhatsApp-ൽ "autopay നിർത്തൂ" എന്ന് അയക്കൂ.',
+    question: "ഇത് പൂർത്തിയായില്ല. എന്തായിരുന്നു തടസ്സം?",
+    reasons: { app: "പേയ്മെന്റ് ആപ്പ് തുറന്നില്ല", amount: "₹5 നൽകാൻ താൽപര്യമില്ല", autopay: "AutoPay വേണ്ട", later: "പിന്നീട്" },
+    thanks: "നന്ദി. എപ്പോൾ വേണമെങ്കിലും വീണ്ടും ശ്രമിക്കാം.",
+    otherBrowser: "മുകളിലെ ⋮ അമർത്തി Open in Chrome തിരഞ്ഞെടുത്ത് വീണ്ടും ശ്രമിക്കൂ.",
     refreshed: "ഓഫറിന്റെ കാലാവധി കഴിഞ്ഞു. തുടരുന്നതിന് മുമ്പ് പുതിയ പേയ്മെന്റ് തീയതി നോക്കൂ.",
   },
 } satisfies Record<PayLanguage, {
   title: string; lead: string; benefits: string[]; start: string;
-  verification: string; first: string; cancel: string; refreshed: string;
+  // The three steps after the button, how to stop, and what is asked when the window is closed.
+  choose: string; approve: string; until: { before: string; after: string }; stop: string;
+  question: string; reasons: Record<StopReason, string>; thanks: string; otherBrowser: string;
+  refreshed: string;
 }>;
 
 export function trialChargeDate(value: string, language: PayLanguage): string {
   return new Intl.DateTimeFormat(LOCALES[language], {
     dateStyle: "long",
-    timeStyle: "short",
     timeZone: "Asia/Kolkata",
   }).format(new Date(value));
 }

@@ -4,12 +4,15 @@ docs/subscription-round/contract.md. Meta is a recording fake; no message reache
 audio or photo is downloaded on the Free plan. Synthetic numbers only.
 """
 
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from finboy.core.access import session_key
 from finboy.db.models.billing import (
     BillingPayment,
     BillingProfile,
@@ -291,7 +294,10 @@ def test_expired_diary_resumes_after_a_captured_invoice(cleanup) -> None:
     assert saved["text"].startswith("✅ Saved")
 
 
-def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, monkeypatch) -> None:
+def test_a_pay_link_gives_razorpay_the_households_number(cleanup, monkeypatch, caplog) -> None:
+    """The link goes only to the household's own chat, so its holder needn't sign in or type the
+    number; an old link, "sign out everywhere" and STOP all end that (trial set-up round)."""
+    caplog.set_level("DEBUG")
     settings, pg, config = cleanup
     settings = billing(settings).model_copy(
         update={
@@ -300,10 +306,13 @@ def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, mon
         }
     )
     phone = joined(pg, settings, config, FIRST, days_ago=2)
-    other = joined(pg, settings, config, SECOND, days_ago=2)
     with pg() as session:
         user = session.get(User, phone.household())
-        pay_token = links.token(settings, user.id, user.session_epoch, "en")
+        user_id, epoch = user.id, user.session_epoch
+        pay_token = links.token(settings, user_id, epoch, "en")
+    week_old = Fernet(session_key(settings)).encrypt_at_time(
+        f"{links.PREFIX}{user_id}:{epoch}:en".encode(), int(time.time()) - links.SECONDS - 60
+    )
     checkout_view = {
         "id": uuid4(),
         "subscription_id": "sub_checkout",
@@ -311,25 +320,28 @@ def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, mon
     }
     monkeypatch.setattr(checkout, "start", lambda *args, **kwargs: SimpleNamespace(**checkout_view))
     url = "/api/v1/billing/link"
-    consent = {"token": pay_token, "provider": "razorpay", "prefill_whatsapp": True}
-    with TestClient(create_app(settings)) as anonymous:
-        assert (
-            anonymous.post(url, json={"token": pay_token}).json()["can_prefill_whatsapp"] is False
-        )
-        assert anonymous.post(url + "/checkout", json=consent).json()["prefill_contact"] is None
-    with TestClient(create_app(settings)) as wrong:
-        sign_in_with_whatsapp(wrong, other)
-        assert wrong.post("/api/v1/auth/whatsapp/complete").status_code == 200
-        assert wrong.post(url + "/checkout", json=consent).json()["prefill_contact"] is None
-    with TestClient(create_app(settings)) as matching:
-        sign_in_with_whatsapp(matching, phone)
-        assert matching.post("/api/v1/auth/whatsapp/complete").status_code == 200
-        assert matching.post(url, json={"token": pay_token}).json()["can_prefill_whatsapp"] is True
-        declined = {**consent, "prefill_whatsapp": False}
-        assert matching.post(url + "/checkout", json=declined).json()["prefill_contact"] is None
-        result = matching.post(url + "/checkout", json=consent)
+    start = {"token": pay_token, "provider": "razorpay", "prefill_whatsapp": True}
+    with TestClient(create_app(settings)) as holder:
+        view = holder.post(url, json={"token": pay_token})
+        # The page says the number will be passed on; it is never in the page's own data.
+        assert view.json()["can_prefill_whatsapp"] is True and FIRST not in view.text
+        result = holder.post(url + "/checkout", json=start)
         assert result.json()["prefill_contact"] == "+" + FIRST
         assert "no-store" in result.headers["Cache-Control"]
+        without = holder.post(url + "/checkout", json={**start, "prefill_whatsapp": False})
+        assert without.json()["prefill_contact"] is None
+        for token in (week_old.decode(), pay_token[:-4] + "AAAA"):
+            refused = holder.post(url + "/checkout", json={**start, "token": token})
+            assert refused.status_code == 410 and FIRST not in refused.text
+        phone.say("stop")
+        assert holder.post(url, json={"token": pay_token}).json()["can_prefill_whatsapp"] is False
+        assert holder.post(url + "/checkout", json=start).json()["prefill_contact"] is None
+        phone.say("start")
+        with pg() as session:
+            session.get(User, user_id).session_epoch += 1
+            session.commit()
+        assert holder.post(url + "/checkout", json=start).status_code == 410
+    assert FIRST not in caplog.text and pay_token not in caplog.text
 
 
 @pytest.mark.parametrize(

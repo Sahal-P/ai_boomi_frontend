@@ -21,7 +21,7 @@ from finboy.core.config import Settings
 from finboy.db.models.billing import BillingProfile
 from finboy.db.models.core import User
 from finboy.db.models.ledger import EmailSource, SourceEvent, Transaction
-from finboy.services.billing import checkout, links, plans
+from finboy.services.billing import checkout, links, plans, setups
 
 if TYPE_CHECKING:
     from finboy.services.whatsapp.pilot import Conversation
@@ -217,6 +217,9 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         text=text,
         url_button=(button, pay_link(conversation)),
     )
+    if sent and plan.awaiting_trial:
+        setups.card_sent(session, user_id, now)
+        session.commit()
     return conversation.done(sent)
 
 
@@ -252,7 +255,8 @@ def invite(conversation: Conversation) -> bool:
     if not plan.can_pay(datetime.now(UTC)) or (enrollment and enrollment.status != "created"):
         return False  # checkout is already under way
     conversation.binding.last_language = conversation.language
-    conversation.reply(
+    user_id = conversation.binding.user_id
+    sent = conversation.reply(
         session,
         conversation.config,
         conversation.client,
@@ -262,6 +266,9 @@ def invite(conversation: Conversation) -> bool:
         url_button=(words.START_TRIAL_BUTTON, pay_link(conversation)),
         offer=True,
     )
+    if sent:
+        setups.card_sent(session, user_id, datetime.now(UTC))
+        session.commit()
     return True  # the slot is used, whether or not Meta took the message
 
 

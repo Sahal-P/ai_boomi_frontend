@@ -1,4 +1,4 @@
-import type { Growth, GrowthFunnel, GrowthPeriod, GrowthPoint } from "./api/admin.ts";
+import type { Growth, GrowthFunnel, GrowthPeriod, GrowthPoint, GrowthTrialSetup } from "./api/admin.ts";
 import { sharePercent } from "./charts.ts";
 
 // Words and places for the admin Growth page (docs/admin-growth/contract.md). Every count comes
@@ -83,20 +83,62 @@ export function rampStep(share: number): number {
 
 export type FunnelStep = { key: string; label: string; count: number; ofPrevious: string | null; ofOpened: string | null };
 
-/** The way in, step by step, with each step's share of the one before and of page opens. */
-export function funnelSteps(funnel: GrowthFunnel): FunnelStep[] {
-  const steps = [
-    ["opened", "Opened a page", funnel.opened],
-    ["tapped", "Tapped WhatsApp", funnel.tapped],
-    ["signed_up", "Signed up", funnel.signed_up],
-    ["agreed", "Agreed", funnel.agreed],
-    ["first_record", "Made a first record", funnel.first_record],
-  ] as const;
+function stepShares(steps: readonly (readonly [key: string, label: string, count: number])[]): FunnelStep[] {
+  const whole = steps[0]?.[2] ?? 0;
   return steps.map(([key, label, value], index) => ({
     key,
     label,
     count: value,
     ofPrevious: index === 0 ? null : percentOf(value, steps[index - 1]?.[2] ?? 0),
-    ofOpened: index === 0 ? null : percentOf(value, funnel.opened),
+    ofOpened: index === 0 ? null : percentOf(value, whole),
   }));
 }
+
+/** The way in, step by step, with each step's share of the one before and of page opens. */
+export function funnelSteps(funnel: GrowthFunnel): FunnelStep[] {
+  return stepShares([
+    ["opened", "Opened a page", funnel.opened],
+    ["tapped", "Tapped WhatsApp", funnel.tapped],
+    ["signed_up", "Signed up", funnel.signed_up],
+    ["agreed", "Agreed", funnel.agreed],
+    ["first_record", "Made a first record", funnel.first_record],
+  ]);
+}
+
+/** From the trial card to a finished set-up (docs/trial-setup-round/contract.md). */
+export function trialSteps(setup: GrowthTrialSetup): FunnelStep[] {
+  return stepShares([
+    ["sent", "Sent the trial card", setup.sent],
+    ["opened", "Opened the page", setup.opened],
+    ["started", "Tapped Start", setup.started],
+    ["tried", "Tried to pay", setup.tried],
+    ["finished", "Finished", setup.finished],
+  ]);
+}
+
+const REASONS: Record<keyof GrowthTrialSetup["reasons"], string> = {
+  app: "Payment app didn't open",
+  amount: "Didn't want to pay ₹5",
+  autopay: "Didn't want AutoPay",
+  later: "Later",
+};
+const FAILURES: Record<keyof GrowthTrialSetup["failures"], string> = {
+  cancelled: "Cancelled in the payment app",
+  declined: "Refused by the bank",
+  timed_out: "Timed out",
+  pin: "Wrong UPI PIN",
+  funds: "Not enough money",
+  other: "Another reason",
+};
+
+function tally(labels: Record<string, string>, counts: Record<string, number | undefined>) {
+  return Object.entries(labels)
+    .map(([key, label]) => ({ label, count: counts[key] ?? 0 }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.count - a.count);
+}
+
+/** What people tapped when asked what stopped them, most common first. */
+export const trialReasons = (setup: GrowthTrialSetup) => tally(REASONS, setup.reasons);
+/** Why Razorpay couldn't take a payment, most common first. */
+export const trialFailures = (setup: GrowthTrialSetup) => tally(FAILURES, setup.failures);

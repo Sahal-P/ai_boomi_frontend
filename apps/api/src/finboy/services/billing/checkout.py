@@ -21,7 +21,7 @@ from finboy.db.models.billing import (
     Subscription,
 )
 from finboy.db.models.core import User
-from finboy.services.billing import plans, razorpay, trial
+from finboy.services.billing import plans, razorpay, setups, trial
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +177,7 @@ def apply_snapshot(
             ):
                 raise razorpay.Unavailable
             user.activated_trial_ends_at = enrollment.first_charge_at
+            setups.finished(session, user.id, now)
     if plan is None:
         plan = Subscription(user_id=enrollment.user_id)
         session.add(plan)

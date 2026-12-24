@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { jsonBody, requestJson } from "./http.ts";
+import { apiFetch, jsonBody, requestJson } from "./http.ts";
 
 const instant = z.iso.datetime({ offset: true });
 
@@ -61,6 +61,14 @@ const linkSchema = z.object({
 });
 export type PayLink = z.infer<typeof linkSchema>;
 
+/** Fixed codes for how a trial set-up went (docs/trial-setup-round/contract.md). */
+export type FailureCode = "cancelled" | "declined" | "timed_out" | "pin" | "funds" | "other";
+export type StopReason = "app" | "amount" | "autopay" | "later";
+export type TrialStep =
+  | { step: "closed" }
+  | { step: "failed"; failure: FailureCode }
+  | { step: "stopped"; reason: StopReason };
+
 export type Confirmation = {
   checkout_id: string;
   razorpay_subscription_id: string;
@@ -98,3 +106,10 @@ export const startLinkCheckout = (token: string, prefillWhatsApp = false, trialO
     method: "POST",
     ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}), ...(trialOffer ? { trial_offer: trialOffer } : {}) }),
   });
+
+/** What happened in Razorpay's window. `keepalive` lets it finish as the page goes; never throws. */
+export function reportTrialStep(token: string, step: TrialStep): void {
+  void apiFetch("/api/v1/billing/link/step", { method: "POST", keepalive: true, ...jsonBody({ token, ...step }) }).catch(
+    () => undefined,
+  );
+}

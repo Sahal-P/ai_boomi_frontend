@@ -164,6 +164,37 @@ class RazorpayEnrollment(Base):
     paid_invoices: Mapped[int] = mapped_column(Integer, server_default=sql("0"))
 
 
+class TrialSetup(Base):
+    """How far a household got with starting its free month (docs/trial-setup-round/contract.md):
+    the time of each step, fixed codes and a coarse browser class. No User-Agent, amount, bank or
+    UPI ID."""
+
+    __tablename__ = "trial_setups"
+    __table_args__ = (
+        CheckConstraint(
+            "failure IN ('cancelled','declined','timed_out','pin','funds','other')", name="failure"
+        ),
+        CheckConstraint("reason IN ('app','amount','autopay','later')", name="reason"),
+        CheckConstraint(
+            "browser IN ('in_app','chrome','samsung','safari','other')", name="browser"
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # When Start My Free Trial was first sent, or an older card's page first opened.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    browser: Mapped[str | None] = mapped_column(Text)
+
+
 class RazorpayEvent(Base):
     """A durable delivery marker. The signed payload and signature are discarded."""
 

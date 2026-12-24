@@ -56,6 +56,7 @@ PUBLIC = {
     "/api/v1/billing/link",
     "/api/v1/billing/link/checkout",
     "/api/v1/billing/link/checkout/confirm",
+    "/api/v1/billing/link/step",
     "/api/v1/razorpay/webhook",
 }
 # Posted by Meta or Razorpay rather than the web app; their own signatures replace the Origin check.
@@ -75,6 +76,7 @@ BODY_LIMITS = {
     "/api/v1/billing/link": 2048,
     "/api/v1/billing/link/checkout": 2048,
     "/api/v1/billing/link/checkout/confirm": 2048,
+    "/api/v1/billing/link/step": 1024,
     "/api/v1/billing/checkout": 1024,
     "/api/v1/billing/checkout/confirm": 1024,
     "/api/v1/billing/receipt": 1024,
