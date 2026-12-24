@@ -40,9 +40,15 @@ Read-only counts from production and Razorpay on 24 December 2026, for household
 - The wording, in all three languages.
 
 ## Finishing the set-up (SCRUM-89)
-1. **The email question** is a switch in Razorpay's dashboard: Accounts & Settings > Checkout Features >
-   Collect email from customers. Only the owner can turn it off. Hiding the field from our side
-   (`hidden.email`) doesn't work: Razorpay still insists on it.
+1. **The email question is still there.** This round first took it for a switch in Razorpay's dashboard
+   (Accounts & Settings > Checkout Features > Collect email from customers). The owner found it already off.
+   In test mode, which reports the same settings as the live account, a one-time payment then opens straight
+   on Google Pay, while a subscription still asks for an email address. Hiding the field from our side
+   (`hidden.email`) doesn't work either.
+   - **What would work:** FinBoy filling in an address of its own, such as support@finboy.io. The window then
+     opens on the payment apps, and Razorpay's emails about the household's payments go to FinBoy.
+   - **The human's choice, 24 December 2026:** ask Razorpay's support to make the email optional for
+     subscriptions first. FinBoy fills in nothing until the human says so.
 2. **The number.** A pay link's holder gets the household's WhatsApp number with the checkout, and the page
    says so first. The link goes only to that household's own chat. It ends after seven days, with "sign out
    everywhere" and after STOP. The number is never in the page's own data or in a log.
@@ -55,7 +61,8 @@ Read-only counts from production and Razorpay on 24 December 2026, for household
 5. **An app's own browser** often can't open a payment app. There the link stays in the address, so "Open
    in Chrome" works. Elsewhere it is removed as before.
 
-With both details known, the window opens straight on Google Pay and PhonePe (seen in Razorpay's test mode).
+With the number and an email address known, the window opens straight on Google Pay and PhonePe (seen in
+Razorpay's test mode).
 
 **The record.** `trial_setups` has one row per household:
 

@@ -585,7 +585,9 @@ phone number and an email address before it shows a payment app. The round cover
 - **AutoPay stays first**, as the human confirmed after seeing the numbers.
 - **The payment step:** a WhatsApp pay link passes the household's own number to Razorpay, and the page says
   so first. The page gives three steps, asks once what stopped people, and `trial_setups` keeps how far each
-  household got, in fixed codes. The owner turns off Razorpay's email question in its dashboard.
+  household got, in fixed codes. Razorpay's window still asks AutoPay customers for an email address: its
+  dashboard switch covers one-time payments only. The human chose to ask Razorpay's support before FinBoy
+  fills in an address of its own.
 - **A backup for models:** when Sarvam or DeepSeek fails or hangs, OpenAI hears the voice note or reads the
   entry (`services/standby.py`). The watch job emails the owner about it.
 - **1,000 places** (`SIGNUP_LIMIT` in production), with an email at 50 left and when the list is full.

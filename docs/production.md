@@ -1223,24 +1223,19 @@ admin System, the outside check, the encrypted backup copy and stopping AutoPay 
 `feat/finboy-trial-setup` ([contract](trial-setup-round/contract.md)) sits on top of the safety-net round, so one
 release carries both. Migration `0032_trial_setup` adds one table, three watch checks and one receipt code.
 
-**Before or after the release, the owner, once:** in Razorpay's dashboard, Accounts & Settings > Checkout
-Features, turn off **Collect email from customers**. To check it, ask Razorpay what a customer may skip, with the
-public key ID:
-
-```bash
-curl -s "https://api.razorpay.com/v1/preferences?key_id=<key id>" | python3 -c 'import json,sys; print(json.load(sys.stdin)["optional"])'
-```
-
-`[]`, the answer on 24 December 2026, means that the phone number and the email are both compulsory. With the
-question off, `email` should be listed.
+**Razorpay's email question** is still open. "Collect email from customers" (Accounts & Settings > Checkout
+Features) is off, as the owner confirmed on 24 December 2026, but it covers one-time payments only: a subscription's
+window asks for an email address anyway ([contract](trial-setup-round/contract.md#finishing-the-set-up-scrum-89)).
+To check it, look at the window. The `optional` list in Razorpay's `/v1/preferences` says nothing about it: it is
+empty for both.
 
 **Release** (with the human's approval at the time): the steps of "Safety-net round release", with
 `alembic upgrade head` taking the schema to `0032_trial_setup`, and in the settings also `SIGNUP_LIMIT=1000`.
 `OPENAI_API_KEY`, `OPENAI_ASSISTANT_MODEL` and `OPENAI_TRANSCRIBE_MODEL` must stay set: they are the backup.
 
 **Check:**
-- Start My Free Trial from a phone: the window opens on Google Pay and PhonePe, and admin Growth counts the
-  steps under Trial set-up;
+- Start My Free Trial from a phone: the number is filled in, Google Pay and PhonePe follow after the email, and
+  admin Growth counts the steps under Trial set-up;
 - admin System shows Hearing voice notes and Reading entries as Working after the first of each, and the
   places left;
 - no `standby.first_failed` in the log beyond a hiccup.

@@ -10,8 +10,9 @@ pay-link holder starts checkout and can submit the signed result. The browser ge
 ID, the subscription ID, and an opaque FinBoy checkout ID. Razorpay collects payment contact
 details in its Checkout. From a WhatsApp pay link, FinBoy passes on the household's own number, and
 the page says so first ([trial set-up round](../trial-setup-round/contract.md)). The number isn't in
-the link or in the page's data. The owner keeps "Collect email from customers" off in Razorpay's
-dashboard; with it on, the window demands an email address before it shows a payment app.
+the link or in the page's data. For a subscription, Razorpay's window also demands an email address
+before it shows a payment app. "Collect email from customers" in its dashboard is off, but covers
+one-time payments only.
 FinBoy keeps no new card, bank, UPI or contact details.
 
 Only the raw-body signature-verified webhook is exempt from the API's Origin requirement.
