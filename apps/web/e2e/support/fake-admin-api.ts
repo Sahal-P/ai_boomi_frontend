@@ -102,6 +102,19 @@ function growthFor(asked: string | null) {
       direct_agreed: 2,
       direct_first_record: 1,
     },
+    trial_setup:
+      unit === "month"
+        ? { sent: 0, opened: 0, started: 0, tried: 0, finished: 0, in_app: 0, reasons: {}, failures: {} }
+        : {
+            sent: 87,
+            opened: 40,
+            started: 14,
+            tried: 5,
+            finished: 3,
+            in_app: 9,
+            reasons: { app: 6, amount: 2, later: 3 },
+            failures: { timed_out: 1, declined: 1 },
+          },
     cohorts:
       unit === "month"
         ? [
@@ -465,6 +478,9 @@ export class FakeAdminApi {
           { name: "token", state: "soon", since: "2026-12-24T00:00:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: null, expires_at: "2027-01-04T05:00:00Z", failures: null },
           { name: "evening", state: "failing", since: "2026-12-23T14:30:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: "2026-12-22T15:00:00Z", expires_at: null, failures: null },
           { name: "backup", state: "off", since: null, checked_at: null, last_ok_at: null, expires_at: null, failures: null },
+          { name: "voice", state: "soon", since: "2026-12-24T04:10:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: "2026-12-24T03:55:00Z", expires_at: null, failures: 3 },
+          { name: "entries", state: "ok", since: "2026-12-24T00:00:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: "2026-12-24T04:44:00Z", expires_at: null, failures: null },
+          { name: "places", state: "ok", since: "2026-12-24T00:00:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: null, expires_at: null, failures: null, left: 802 },
         ],
         watch_running: true,
         warnings_by_email: true,

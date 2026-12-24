@@ -354,3 +354,77 @@ def test_logs_and_emails_hold_no_token_number_or_address(desk, caplog) -> None:
     assert not any(value in everything for value in hidden)
     told = [json.loads(line) for line in lines if "watch.emailed" in line]
     assert [(line["stage"], line["outcome"]) for line in told] == [("replies", "failing")]
+
+
+def saw(desk, job: str, *outcomes: str, at: datetime) -> None:
+    for outcome in outcomes:
+        watch.saw(desk.session, job, outcome, at)
+
+
+def test_a_provider_that_stops_is_told_once_and_again_when_it_is_back(desk) -> None:
+    saw(desk, "voice", "first", at=ist(24, 9))
+    saw(desk, "voice", "backup", at=ist(24, 16, 2))
+    assert desk.look(ist(24, 16, 4)) == []  # one failure may be a hiccup
+    saw(desk, "voice", "resting", "backup", at=ist(24, 16, 5))
+    assert desk.look(ist(24, 16, 14)) == ["Voice notes have moved to the backup"]
+    said = desk.emails[-1].text
+    assert (
+        "OpenAI has taken over. It last worked at 9:00 am on 24 December. Nothing is lost." in said
+    )
+    saw(desk, "voice", *["resting"] * 5, "backup", at=ist(25, 18))
+    assert desk.look(ist(25, 20)) == []
+    saw(desk, "voice", "first", at=ist(25, 21))
+    assert desk.look(ist(25, 21, 4)) == ["Voice notes are back with the usual provider"]
+    assert desk.look(ist(25, 21, 14)) == []
+    assert desk.row("entries") is None  # nothing was read, so nothing is claimed
+
+
+def test_when_nobody_can_read_entries_it_is_told_every_day(desk) -> None:
+    saw(desk, "entries", "none", at=ist(24, 16, 2))
+    assert desk.look(ist(24, 16, 4)) == []
+    saw(desk, "entries", "none", at=ist(24, 16, 5))
+    assert desk.look(ist(24, 16, 14)) == ["FinBoy can't read entries"]
+    assert (
+        "Neither the usual provider nor OpenAI has answered since 4:05 pm" in desk.emails[-1].text
+    )
+    assert desk.look(ist(25, 16)) == []
+    assert desk.look(ist(25, 16, 15)) == ["FinBoy can't read entries"]
+    # OpenAI is back first: that is news, but no longer a failure.
+    saw(desk, "entries", "resting", at=ist(25, 17))
+    assert desk.look(ist(25, 17, 4)) == ["Entries have moved to the backup"]
+    saw(desk, "entries", "first", at=ist(25, 18))
+    assert desk.look(ist(25, 18, 4)) == ["Entries are back with the usual provider"]
+
+
+def test_an_ordinary_answer_after_another_writes_nothing(desk) -> None:
+    opened = MagicMock()
+    opened.return_value.__enter__.return_value = desk.session
+    now = ist(24, 9)
+    for _ in range(3):
+        watch.note(opened, {"voice": "first"}, now)
+    assert opened.call_count == 1
+    watch.note(opened, {"voice": "backup"}, now)
+    watch.note(opened, {"voice": "first"}, now)
+    assert opened.call_count == 3
+    watch.note(opened, {}, now)
+    opened.side_effect = RuntimeError("the database is away")
+    watch.note(opened, {"voice": "backup"}, now)  # the message is answered already
+    assert desk.row("voice").state == "ok"
+
+
+def test_places_running_out_are_told_at_fifty_and_at_none(desk, monkeypatch) -> None:
+    taken = {"places": 949}
+    monkeypatch.setattr(watch.households, "agreed_count", lambda _session: taken["places"])
+    on = {"signup_enabled": True, "signup_limit": 1000}
+    assert desk.look(ist(24, 9), **on) == []
+    taken["places"] = 950
+    assert desk.look(ist(24, 10), **on) == ["FinBoy has 50 places left"]
+    taken["places"] = 990
+    assert desk.look(ist(24, 11), **on) == []
+    taken["places"] = 1003
+    assert desk.look(ist(24, 12), **on) == ["FinBoy is full"]
+    assert "raise SIGNUP_LIMIT" in desk.emails[-1].text
+    assert desk.look(ist(26, 12), **on) == []  # not a failure, so not every day
+    assert desk.look(ist(26, 13), **{**on, "signup_limit": 2000}) == ["FinBoy has room again"]
+    assert "There are 997 places left." in desk.emails[-1].text
+    assert desk.look(ist(26, 14)) == [] and desk.row("places") is None  # sign-up switched off

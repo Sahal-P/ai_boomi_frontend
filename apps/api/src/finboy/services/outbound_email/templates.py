@@ -70,7 +70,41 @@ def _plain(subject: str, *lines: str, link: str | None = None) -> Message:
     return Message(subject=subject, text=text, html=html)
 
 
-def watch_problem(row: Watched, *, token_refused: bool, link: str | None, now: datetime) -> Message:
+JOBS = {
+    "voice": ("hear voice notes", "Voice notes"),
+    "entries": ("read entries", "Entries"),
+}
+
+
+def _job_problem(row: Watched, link: str | None) -> Message:
+    """One provider down, with OpenAI doing its job, or nobody doing it."""
+    job, things = JOBS[row.name]
+    last = f" It last worked at {_at(row.last_ok_at)}." if row.last_ok_at else ""
+    if row.state == "failing":
+        return _plain(
+            f"FinBoy can't {job}",
+            f"Neither the usual provider nor OpenAI has answered since {_at(row.since)}. "
+            "People are told it isn't working and asked to try again or type.",
+            "Look at both providers' status pages and at the credit left on both accounts.",
+            link=link,
+        )
+    return _plain(
+        f"{things} have moved to the backup",
+        f"The usual provider isn't answering, so OpenAI has taken over.{last} Nothing is lost.",
+        "Look at the provider's status page and at the credit left on the account. FinBoy tries it "
+        "again by itself, and you'll hear when it's back.",
+        link=link,
+    )
+
+
+def watch_problem(
+    row: Watched,
+    *,
+    token_refused: bool,
+    link: str | None,
+    now: datetime,
+    left: int | None = None,
+) -> Message:
     """The owner's warning (docs/safety-net-round/contract.md): what stopped, since when and what
     to do. Counts and times only, never who was affected."""
     if row.name == "replies":
@@ -85,6 +119,18 @@ def watch_problem(row: Watched, *, token_refused: bool, link: str | None, now: d
             f"The last {row.failures} messages got no reply, since {_at(row.since)}.",
             cause,
             "Once it's fixed, send FinBoy a message. This warning ends when a reply gets through.",
+            link=link,
+        )
+    if row.name in JOBS:
+        return _job_problem(row, link)
+    if row.name == "places":
+        full = row.state == "urgent"
+        return _plain(
+            "FinBoy is full" if full else f"FinBoy has {left} places left",
+            "New people are told so and put on the waiting list."
+            if full
+            else "When they are gone, new people go on the waiting list.",
+            "To make room, raise SIGNUP_LIMIT in the server's settings and restart finboy.service.",
             link=link,
         )
     if row.name == "token" and row.state == "failing":
@@ -120,7 +166,9 @@ def watch_problem(row: Watched, *, token_refused: bool, link: str | None, now: d
     )
 
 
-def watch_over(row: Watched) -> Message:
+def watch_over(row: Watched, *, left: int | None = None) -> Message:
+    if row.name == "places":
+        return _plain("FinBoy has room again", f"There are {left} places left.")
     if row.name == "token":
         until = f"It lasts until {_day(row.expires_at)}." if row.expires_at else "It has no end."
         return _plain("FinBoy's WhatsApp token is fine again", until)
@@ -128,6 +176,8 @@ def watch_over(row: Watched) -> Message:
         "replies": "FinBoy is answering on WhatsApp again",
         "evening": "FinBoy's 8 pm job is running again",
         "backup": "FinBoy's backup is leaving the server again",
+        "voice": "Voice notes are back with the usual provider",
+        "entries": "Entries are back with the usual provider",
     }[row.name]
     when = f"The last one worked at {_at(row.last_ok_at)}." if row.last_ok_at else "It works again."
     return _plain(subject, when)

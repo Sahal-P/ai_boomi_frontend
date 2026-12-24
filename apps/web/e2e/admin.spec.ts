@@ -207,6 +207,10 @@ test("growth shows households joining, staying and saving records, as charts or 
   const funnel = page.getByRole("region", { name: "From page to first record" });
   await expect(funnel).toContainText("13% of the step before");
   await expect(funnel.getByRole("link", { name: "By source" })).toHaveAttribute("href", "/admin/signups");
+  const trial = page.getByRole("region", { name: "Trial set-up" });
+  await expect(trial.getByRole("listitem").filter({ hasText: "Finished" })).toContainText("60% of the step before · 3% of cards sent");
+  await expect(trial).toContainText("Payment app didn't open");
+  await expect(trial).toContainText("9 of the 40 who opened the page last used an app's own browser");
 
   await page.getByRole("button", { name: "12 weeks" }).click();
   await expect(page).toHaveURL(/\/admin\/growth\?period=12w$/);
@@ -215,6 +219,7 @@ test("growth shows households joining, staying and saving records, as charts or 
   await expect(back.getByRole("row", { name: /Week of 19 Oct/ })).toContainText("60%");
   await page.getByRole("button", { name: "12 months" }).click();
   await expect(back.getByRole("columnheader", { name: "Month 1" })).toBeVisible();
+  await expect(trial).toContainText("No household was first sent the trial card in these 12 months.");
 });
 
 test("re-check a payment FinBoy hasn't heard back about", async ({ page }) => {
@@ -241,6 +246,9 @@ test("tidy stale sign-ups, and read the system settings", async ({ page }) => {
   await expect(check("WhatsApp token")).toContainText("Stops working on 4 Jan 2027");
   await expect(check("8 pm job")).toContainText("Not working");
   await expect(check("Backup off the server")).toContainText("Not set up yet");
+  await expect(check("Hearing voice notes")).toContainText("On the backup");
+  await expect(check("Reading entries")).toContainText("Last known to work on");
+  await expect(check("Places for new households")).toContainText("802 left before the waiting list");
   await expect(page.getByRole("region", { name: "Switches" })).toContainText("SIGNUP_ENABLED");
   await expect(page.getByRole("region", { name: "Providers" })).toContainText("Missing");
   await expect(page.getByRole("region", { name: "Service" })).toContainText("0014_admin");

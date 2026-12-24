@@ -6,10 +6,11 @@ from types import SimpleNamespace
 import pytest
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
+from finboy.services import standby
 from finboy.services.ingestion.normalize import normalize
 from finboy.services.ingestion.rules import extract_rules
 from finboy.services.triage.service import Sorted
-from finboy.services.whatsapp import statement
+from finboy.services.whatsapp import evaluate, statement
 from finboy.services.whatsapp.statement import Statement, StatementReading
 from triage.support import choice, held, noul, triaged
 
@@ -264,6 +265,67 @@ def test_deepseek_uses_the_same_grounding(monkeypatch, message, phrase, amount) 
     assert seen["reasoning"] == {"effort": "none"}
     assert seen["text"]["format"]["schema"] == StatementReading.model_json_schema()
     assert "123456789012" not in seen["input"][1]["content"]
+
+
+@pytest.mark.parametrize("triage_on", [False, True])
+def test_openai_reads_entries_when_deepseek_hangs(monkeypatch, triage_on: bool) -> None:
+    """docs/trial-setup-round/contract.md: one short try, then the backup, then a minute's rest."""
+    clients: list[dict] = []
+    down = {"openai": False}
+
+    def client(**kwargs):
+        clients.append(kwargs)
+
+        def create(**_kwargs):
+            raise TimeoutError("NEVER-LEAK: DeepSeek hangs")
+
+        def parse(**_kwargs):
+            if down["openai"]:
+                raise TimeoutError("NEVER-LEAK: OpenAI hangs")
+            return SimpleNamespace(output_parsed=reading(amount_phrase="500"))
+
+        return nullcontext(SimpleNamespace(responses=SimpleNamespace(create=create, parse=parse)))
+
+    monkeypatch.setattr(statement, "OpenAI", client)
+    monkeypatch.setattr(statement.triage, "sort_message", lambda *_args: None)
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://test:test@127.0.0.1:1/finboy_test",
+        environment="test",
+        entry_parser_provider="deepseek",
+        deepseek_api_key="synthetic-deepseek-key",
+        openai_api_key="synthetic-openai-key",
+        openai_assistant_model="gpt-6-luna",
+        triage_enabled=triage_on,
+    )
+    with standby.collect() as seen:
+        read = statement.read_statement("paid 500 to someone", settings, TODAY)
+    assert read.kind == "spent" and read.amount_minor == 50000 and seen == {"entries": "backup"}
+    with standby.collect() as seen:
+        assert statement.read_statement("gave 500", settings, TODAY).amount_minor == 50000
+    assert seen == {"entries": "resting"}
+    first, *backups = list(clients)
+    assert [(one["base_url"], one["timeout"]) for one in backups] == [(None, 30.0)] * 2
+    assert {one["api_key"] for one in backups} == {"synthetic-openai-key"}
+    assert (first["base_url"], first["timeout"], first["max_retries"]) == (
+        "https://api.deepseek.com",
+        8.0,
+        0,
+    )
+    # A missing DeepSeek key is an outage too, in production as well.
+    keyless = settings.model_copy(update={"deepseek_api_key": None, "environment": "production"})
+    standby._resting.clear()
+    with standby.collect() as seen:
+        assert statement.read_statement("gave 500", keyless, TODAY).amount_minor == 50000
+    assert seen == {"entries": "backup"}
+    # The release check asks the configured reader alone.
+    standby._resting.clear()
+    with pytest.raises(ProviderUnavailable):
+        statement.read_statement("gave 500", evaluate.alone(settings), TODAY)
+    down["openai"] = True
+    with standby.collect() as seen, pytest.raises(ProviderUnavailable) as problem:
+        statement.read_statement("paid 500 to someone", settings, TODAY)
+    assert seen == {"entries": "none"} and "NEVER-LEAK" not in str(problem.value)
 
 
 def test_payment_lines_are_read_by_the_existing_rules_extractor() -> None:

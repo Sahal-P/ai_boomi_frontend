@@ -457,7 +457,7 @@ def test_overview_and_system_show_counts_and_settings_never_secrets(world: World
     system = mine.get("/api/v1/admin/system")
     body = system.json()
     assert (body["database"], body["schema_status"]) == ("connected", "current")
-    assert body["schema_head"] == "0031_watch" and body["flags"]["billing_enabled"] is True
+    assert body["schema_head"] == "0032_trial_setup" and body["flags"]["billing_enabled"] is True
     assert body["limits"]["admin_session_hours"] == settings.admin_session_hours
     assert set(body["providers"].values()) <= {"configured", "missing", "disabled", "off"}
     for secret in (ENCRYPTION_KEY, SESSION_KEY, "s4ltForTestsOnly", "tEsTkY", "postgresql"):
@@ -480,7 +480,7 @@ def test_system_shows_what_the_watch_job_found(world: World, api: FastAPI) -> No
 
     clear()
     body, rows = read()
-    assert {row["state"] for row in rows.values()} == {"off"} and len(rows) == 4
+    assert {row["state"] for row in rows.values()} == {"off"} and len(rows) == 7
     assert (body["watch_running"], body["warnings_by_email"]) == (False, False)
     now = datetime.now(UTC)
     with pg() as session:
@@ -491,6 +491,14 @@ def test_system_shows_what_the_watch_job_found(world: World, api: FastAPI) -> No
     clear()
     assert body["watch_running"] is True
     assert rows["backup"]["state"] == "ok" and rows["backup"]["last_ok_at"]
+    # Messages note their providers without the job: that never makes the job look alive.
+    with pg() as session:
+        watch.saw(session, "voice", "backup", now)
+        watch.saw(session, "voice", "backup", now)
+    body, noted = read()
+    clear()
+    assert body["watch_running"] is False
+    assert noted["voice"]["state"] == ("soon" if settings.whatsapp_enabled else "off")
     # A part that is switched off shows as off, whatever the job left behind.
     assert rows["token"]["state"] == ("soon" if settings.whatsapp_enabled else "off")
 

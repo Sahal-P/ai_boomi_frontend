@@ -114,6 +114,13 @@ def _read(case: Case, settings: Settings) -> tuple[Verdict, str]:
     return judge(case, read if entry is None else [entry])
 
 
+def alone(settings: Settings) -> Settings:
+    """The configured reader by itself: OpenAI, its backup, must not help it through the gate."""
+    if settings.entry_parser_provider == "openai":
+        return settings
+    return settings.model_copy(update={"openai_api_key": None})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="the code only, no network")
@@ -125,7 +132,7 @@ def main() -> int:
             print(f"FAIL {case_id}: {reason}")
         print(f"{len(found) - len(failures)}/{len(found)} cases read by code")
         return 1 if failures else 0
-    settings = Settings()
+    settings = alone(Settings())
     provider = settings.entry_parser_provider
     if not settings.ai_key(provider) or not settings.ai_model(
         provider, settings.openai_assistant_model

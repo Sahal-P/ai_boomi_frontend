@@ -183,7 +183,11 @@ def health(session: Session, settings: Settings) -> list[HealthRow]:
         "token": settings.whatsapp_enabled,
         "evening": settings.whatsapp_enabled and settings.evening_checkin_enabled,
         "backup": True,
+        "voice": settings.whatsapp_enabled,
+        "entries": settings.whatsapp_enabled,
+        "places": settings.signup_enabled,
     }
+    left = accounts.places_left(session, settings) if settings.signup_enabled else None
     return [
         HealthRow(
             name=name,
@@ -193,6 +197,7 @@ def health(session: Session, settings: Settings) -> list[HealthRow]:
             last_ok_at=row.last_ok_at,
             expires_at=row.expires_at,
             failures=row.failures,
+            left=left if name == "places" else None,
         )
         if (row := rows.get(name)) is not None and running
         else HealthRow(name=name, state="off")
@@ -278,6 +283,7 @@ def system(session: Session, settings: Settings) -> SystemStatus:
         watch_running=any(
             row.checked_at is not None and _aware(row.checked_at) > datetime.now(UTC) - WATCH_LATE
             for row in found
+            if row.name not in ("voice", "entries")  # noted by messages, not by the job
         ),
         warnings_by_email=bool(settings.warning_email and settings.resend_api_key),
     )

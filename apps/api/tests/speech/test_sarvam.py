@@ -9,11 +9,13 @@ import httpx
 import pytest
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
+from finboy.services import standby
 from finboy.services.providers import malayalam_tts as _malayalam_tts
 from finboy.services.providers import transcription as _transcription
 from finboy.services.speech import providers, service
 from finboy.services.speech.media import pcm_to_wav
 from finboy.services.speech.models import Transcript
+from openai import APIError
 from pydantic import SecretStr, ValidationError
 
 
@@ -57,6 +59,11 @@ def openai(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     fake = MagicMock()
     monkeypatch.setattr(service, "OpenAI", fake)
     return fake
+
+
+def transcribed(openai: MagicMock, text: str, code: str) -> None:
+    create = openai.return_value.__enter__.return_value.audio.transcriptions.create
+    create.return_value.model_dump.return_value = {"text": text, "languages": [{"code": code}]}
 
 
 @pytest.mark.parametrize(
@@ -159,7 +166,7 @@ def _error(status: int):
         _timeout,
     ],
 )
-def test_failures_are_fixed_redacted_and_never_retried_elsewhere(
+def test_openai_takes_over_after_any_failure_and_nothing_leaks(
     monkeypatch: pytest.MonkeyPatch,
     sarvam: Settings,
     wav: bytes,
@@ -167,12 +174,55 @@ def test_failures_are_fixed_redacted_and_never_retried_elsewhere(
     handler,
     caplog,
 ) -> None:
+    """docs/trial-setup-round/contract.md replaces "never retried with another provider"."""
     mock_http(monkeypatch, handler)
+    transcribed(openai, "Paid the milkman 500.", "en")
+    assert service.transcribe_routed(audio=wav, content_type="audio/wav", settings=sarvam) == (
+        Transcript(transcript="Paid the milkman 500.", detected_language="en"),
+        "openai",
+    )
+    # OpenAI fails too: a fixed code, and still nothing from either provider.
+    standby._resting.clear()
+    openai.side_effect = APIError(
+        "NEVER-LEAK-openai", httpx.Request("POST", "https://x"), body=None
+    )
     with pytest.raises(ProviderUnavailable) as exc:
         service.transcribe_audio(audio=wav, content_type="audio/wav", settings=sarvam)
     assert str(exc.value) == "speech_unavailable"
+    assert "NEVER-LEAK" not in caplog.text and "synthetic-" not in caplog.text
+
+
+def test_the_first_try_is_short_and_not_repeated(
+    monkeypatch: pytest.MonkeyPatch, sarvam: Settings, wav: bytes, openai: MagicMock
+) -> None:
+    limits: list[Settings] = []
+
+    def client(settings: Settings) -> httpx.Client:
+        limits.append(settings)
+        return httpx.Client(transport=httpx.MockTransport(_timeout))
+
+    monkeypatch.setattr(providers, "provider_client", client)
+    transcribed(openai, "ചായ 20", "ml")
+    for _ in range(3):
+        heard_by = service.transcribe_routed(audio=wav, content_type="audio/wav", settings=sarvam)
+        assert heard_by[1] == "openai"
+    # Asked once, for 8 seconds; the next two messages don't wait for Sarvam at all.
+    ((first,), backup) = limits, openai.call_args.kwargs
+    assert (first.speech_timeout_seconds, first.provider_max_retries) == (8.0, 0)
+    assert (backup["timeout"], backup["max_retries"]) == (30, 1)
+
+
+def test_without_openai_a_sarvam_failure_is_reported(
+    monkeypatch: pytest.MonkeyPatch, sarvam: Settings, wav: bytes, openai: MagicMock
+) -> None:
+    mock_http(monkeypatch, _error(503))
+    with pytest.raises(ProviderUnavailable, match="speech_unavailable"):
+        service.transcribe_audio(
+            audio=wav,
+            content_type="audio/wav",
+            settings=sarvam.model_copy(update={"openai_api_key": None}),
+        )
     assert not openai.called
-    assert "NEVER-LEAK" not in caplog.text and "synthetic-sarvam" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -186,11 +236,14 @@ def test_transcription_requires_the_verified_model(
         raise AssertionError("Sarvam must not be called")
 
     mock_http(monkeypatch, handler)
+    transcribed(openai, "Tea 20", "en")
+    _, provider = service.transcribe_routed(
+        audio=wav, content_type="audio/wav", settings=sarvam.model_copy(update=update)
+    )
+    assert provider == "openai"  # the diary goes on, and the owner is told
+    alone = sarvam.model_copy(update={**update, "openai_api_key": None})
     with pytest.raises(ProviderUnavailable, match="configuration_missing"):
-        service.transcribe_audio(
-            audio=wav, content_type="audio/wav", settings=sarvam.model_copy(update=update)
-        )
-    assert not openai.called
+        service.transcribe_audio(audio=wav, content_type="audio/wav", settings=alone)
 
 
 def spoken(wav: bytes, count: int = 1) -> httpx.Response:

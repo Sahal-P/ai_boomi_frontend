@@ -22,6 +22,7 @@ from finboy.db.models.whatsapp import (
     WhatsAppPrompt,
     WhatsAppReceipt,
 )
+from finboy.services import standby, watch
 from finboy.services.accounts import households, login, usage
 from finboy.services.advisor import service as advisor
 from finboy.services.assistant import service as assistant
@@ -218,6 +219,7 @@ def process_question(
     client = MetaClient(config)
     turn = ExitStack()
     spent = turn.enter_context(stages.collect())
+    providers_seen = turn.enter_context(standby.collect())
     try:
         with factory() as session:
             receipt = receipts.claim(session, receipt_id)
@@ -584,6 +586,7 @@ def process_question(
                 "stages": spent,
             },
         )
+        watch.note(factory, providers_seen, datetime.now(UTC))
         keep_media(factory, settings, receipt_id, client)
 
 

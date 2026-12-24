@@ -10,6 +10,9 @@ const titles: Record<HealthRow["name"], string> = {
   token: "WhatsApp token",
   evening: "8 pm job",
   backup: "Backup off the server",
+  voice: "Hearing voice notes",
+  entries: "Reading entries",
+  places: "Places for new households",
 };
 
 const badges: Record<HealthRow["state"], Pick<Line, "badge" | "tone">> = {
@@ -19,6 +22,16 @@ const badges: Record<HealthRow["state"], Pick<Line, "badge" | "tone">> = {
   failing: { badge: "Not working", tone: "destructive" },
   off: { badge: "Off", tone: "default" },
 };
+// "Soon" and "urgent" mean something else for these than for the token.
+const own: Partial<Record<HealthRow["name"], Partial<typeof badges>>> = {
+  voice: { soon: { badge: "On the backup", tone: "warning" } },
+  entries: { soon: { badge: "On the backup", tone: "warning" } },
+  places: {
+    ok: { badge: "Open", tone: "positive" },
+    soon: { badge: "Nearly full", tone: "warning" },
+    urgent: { badge: "Full", tone: "destructive" },
+  },
+};
 
 const at = (value: string | null) => (value ? formatDayTime(value) : null);
 
@@ -26,7 +39,11 @@ function detail(row: HealthRow): string {
   const last = at(row.last_ok_at);
   const since = at(row.since);
   const ends = row.expires_at ? formatDay(row.expires_at) : null;
-  if (row.state === "off") return row.name === "backup" ? "Not set up yet" : "Switched off, or not checked yet";
+  if (row.state === "off") {
+    if (row.name === "backup") return "Not set up yet";
+    if (row.name === "voice") return "Waiting for the first voice note";
+    return row.name === "entries" ? "Waiting for the first entry" : "Switched off, or not checked yet";
+  }
   const failing = row.state === "failing";
   switch (row.name) {
     case "replies":
@@ -41,11 +58,18 @@ function detail(row: HealthRow): string {
       return last ? `Last ran on ${last}` : "Waiting for its first run";
     case "backup":
       return failing ? `No new copy since ${last}` : `Last copy on ${last}`;
+    case "voice":
+    case "entries":
+      if (failing) return `Neither the usual provider nor OpenAI has answered since ${since}`;
+      if (row.state === "soon") return `The usual provider stopped answering. OpenAI has taken over since ${since}`;
+      return last ? `Last known to work on ${last}` : "Works";
+    case "places":
+      return row.state === "urgent" ? "New people go on the waiting list" : `${row.left ?? 0} left before the waiting list`;
   }
 }
 
 export function healthLine(row: HealthRow): Line {
-  return { title: titles[row.name], detail: detail(row), ...badges[row.state] };
+  return { title: titles[row.name], detail: detail(row), ...(own[row.name]?.[row.state] ?? badges[row.state]) };
 }
 
 /** Whether these results are fresh, and whether a problem reaches anyone. */

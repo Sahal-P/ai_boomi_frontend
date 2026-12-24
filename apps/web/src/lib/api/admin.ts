@@ -303,12 +303,26 @@ const growthSchema = z.object({
     direct_agreed: count,
     direct_first_record: count,
   }),
+  trial_setup: z
+    .object({
+      sent: count,
+      opened: count,
+      started: count,
+      tried: count,
+      finished: count,
+      in_app: count,
+      reasons: z.partialRecord(z.enum(["app", "amount", "autopay", "later"]), count),
+      failures: z.partialRecord(z.enum(["cancelled", "declined", "timed_out", "pin", "funds", "other"]), count),
+    })
+    .nullable()
+    .default(null),
   cohorts: z.array(z.object({ start: calendarDay, households: count, active: z.array(count).max(13) })).max(13),
 });
 export type Growth = z.infer<typeof growthSchema>;
 export type GrowthPoint = Growth["points"][number];
 export type GrowthCohort = Growth["cohorts"][number];
 export type GrowthFunnel = Growth["funnel"];
+export type GrowthTrialSetup = NonNullable<Growth["trial_setup"]>;
 
 const overviewSchema = z.object({
   billing_enabled: z.boolean(),
@@ -327,13 +341,14 @@ const overviewSchema = z.object({
 export type Overview = z.infer<typeof overviewSchema>;
 
 const healthRowSchema = z.object({
-  name: z.enum(["replies", "token", "evening", "backup"]),
+  name: z.enum(["replies", "token", "evening", "backup", "voice", "entries", "places"]),
   state: z.enum(["ok", "soon", "urgent", "failing", "off"]),
   since: instant.nullable(),
   checked_at: instant.nullable(),
   last_ok_at: instant.nullable(),
   expires_at: instant.nullable(),
   failures: count.nullable(),
+  left: count.nullable().default(null),
 });
 export type HealthRow = z.infer<typeof healthRowSchema>;
 

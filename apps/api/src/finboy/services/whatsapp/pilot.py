@@ -87,6 +87,7 @@ IST = ZoneInfo("Asia/Kolkata")
 logger = logging.getLogger(__name__)
 Reply = Callable[..., bool]
 WORDS = {"en": english, "hi": hindi, "ml": malayalam}
+NOBODY_HEARD = {"speech_unavailable", "configuration_missing"}
 # Entries are saved at once, except these, which wait for a tap (money-manager contract).
 ASK_FROM_MINOR = 5_000_000  # ₹50,000
 SAME_PAYMENT_DAYS = 2
@@ -408,10 +409,14 @@ def _handle(conversation: Conversation) -> str | None:
         return _screenshot(conversation)
     try:
         text = _heard(conversation)
-    except ProviderUnavailable, MetaUnavailable, InvalidAudio:
+    except (ProviderUnavailable, MetaUnavailable, InvalidAudio) as problem:
         if waiting is not None:
             missing_amount.hold(binding.id, waiting)  # saying it again still answers
         conversation.session.rollback()
+        if isinstance(problem, ProviderUnavailable) and problem.code in NOBODY_HEARD:
+            # No provider could hear it: that isn't the person's voice note's fault.
+            sent = conversation.send(conversation.words.VOICE_DOWN)
+            return conversation.done(sent, "speech_unavailable")
         sent = conversation.send(conversation.words.VOICE_UNCLEAR)
         return conversation.done(sent, "invalid_audio")
     if question.kind == "text" and premium.is_command(text):

@@ -316,7 +316,8 @@ def test_a_voice_answer_that_failed_keeps_the_entry_waiting(household, monkeypat
         "transcribe_audio",
         MagicMock(side_effect=ProviderUnavailable("speech_unavailable")),
     )
-    assert household.say("", kind="audio") == "invalid_audio"
+    assert household.say("", kind="audio") == "speech_unavailable"
+    assert household.texts()[-1] == hindi.VOICE_DOWN  # not "I couldn't hear that clearly"
     recorded: dict = {}
 
     def record_voice(_engine, _settings, **kwargs):

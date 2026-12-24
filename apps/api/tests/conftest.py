@@ -6,8 +6,16 @@ from fastapi import FastAPI
 from finboy.core.config import Settings
 from finboy.db.session import get_session
 from finboy.main import create_app
+from finboy.services import standby, watch
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.orm import Session
+
+
+@pytest.fixture(autouse=True)
+def rested_providers() -> None:
+    """No provider is resting from an earlier test's outage."""
+    standby._resting.clear()
+    watch._noted.clear()
 
 
 @pytest.fixture

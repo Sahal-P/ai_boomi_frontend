@@ -19,11 +19,11 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from openai import OpenAI
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field
 
-from finboy.core.config import Settings
+from finboy.core.config import ModelProvider, Settings
 from finboy.core.errors import ProviderUnavailable
-from finboy.services import model_response
+from finboy.services import model_response, standby
 from finboy.services.assistant.language import resolve_style
 from finboy.services.ingestion import dates, durations
 from finboy.services.ingestion.amounts import AMOUNT_PATTERN
@@ -583,17 +583,15 @@ def read_statements(text: str, settings: Settings, today: date) -> list[Statemen
         if by_rule.kind in {"received", "spent"} and by_rule.amount_minor:
             category = "other_income" if by_rule.kind == "received" else "other"
             return [replace(by_rule, mode="cash", category=category)]
-    provider = settings.entry_parser_provider
-    api_key = settings.ai_key(provider)
-    model = settings.ai_model(provider, settings.openai_assistant_model)
-    if not api_key or not model:
+    if not (_set_up(settings, settings.entry_parser_provider) or _set_up(settings, "openai")):
         if settings.environment == "production":
             raise ProviderUnavailable("configuration_missing")
         return [_rules(text, today)]
+    notes = standby.seen()  # the model runs on another thread
     return triage.first(
         "message",
         settings,
-        lambda: _read(text, settings, today, api_key=api_key, model=model),
+        lambda: _read_with_backup(text, settings, today, notes),
         lambda: triage.sort_message(text, resolve_style(text, "auto")[1], settings),
         lambda sort: _fast(sort, text, today),
     )
@@ -642,11 +640,34 @@ def _fast(sort: triage.Sorted, text: str, today: date) -> list[Statement] | None
     ]
 
 
+def _set_up(settings: Settings, provider: ModelProvider) -> bool:
+    model = settings.ai_model(provider, settings.openai_assistant_model)
+    return bool(settings.ai_key(provider) and model)
+
+
+def _read_with_backup(
+    text: str, settings: Settings, today: date, notes: standby.Seen | None
+) -> list[Statement]:
+    """The configured reader, or OpenAI when that is another provider and it fails or hangs."""
+    first = settings.entry_parser_provider
+    ready = first != "openai" and _set_up(settings, "openai")
+    limits = standby.short(settings) if ready else settings
+    return standby.run(
+        "entries",
+        lambda: _read(text, limits, today, provider=first),
+        (lambda: _read(text, settings, today, provider="openai")) if ready else None,
+        notes,
+    )
+
+
 def _read(
-    text: str, settings: Settings, today: date, *, api_key: SecretStr, model: str
+    text: str, settings: Settings, today: date, *, provider: ModelProvider
 ) -> list[Statement]:
     """The model classifies and copies phrases. The parser grounds them before use."""
-    provider = settings.entry_parser_provider
+    api_key = settings.ai_key(provider)
+    model = settings.ai_model(provider, settings.openai_assistant_model)
+    if not api_key or not model:
+        raise ProviderUnavailable("configuration_missing")
     messages = [
         {"role": "system", "content": PROMPT},
         {"role": "user", "content": text},

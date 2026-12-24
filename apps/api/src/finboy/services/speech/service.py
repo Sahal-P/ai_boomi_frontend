@@ -10,6 +10,7 @@ from openai import APIError, OpenAI
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.core.languages import Language
+from finboy.services import standby
 from finboy.services.assistant.language import normalize_speech
 from finboy.services.speech import providers
 from finboy.services.speech.media import InvalidAudio, decode_audio, pcm_to_wav, to_mp3
@@ -117,11 +118,20 @@ def transcribe_routed(
     )
     wav = pcm_to_wav(pcm)
     if settings.speech_transcribe_provider == "sarvam":
-        first = sarvam_transcript(wav, language_hint, settings)
-        retried = heard_again(
-            first, language_hint, lambda language: sarvam_transcript(wav, language, settings)
+        ready = bool(settings.openai_api_key and settings.openai_transcribe_model)
+        limits = standby.short(settings) if ready else settings
+
+        def with_sarvam() -> tuple[Transcript, SttProvider]:
+            heard = sarvam_transcript(wav, language_hint, limits)
+            return heard_again(
+                heard, language_hint, lambda language: sarvam_transcript(wav, language, limits)
+            ), "sarvam"
+
+        return standby.run(
+            "voice",
+            with_sarvam,
+            (lambda: with_openai(wav, language_hint, settings)) if ready else None,
         )
-        return retried, "sarvam"
     if settings.speech_transcribe_provider == "groq" and language_hint != "ml":
         try:
             result = providers.groq_transcribe(wav, language_hint, settings)
@@ -134,18 +144,23 @@ def transcribe_routed(
         if detected in {"en", "hi"}:
             return Transcript(transcript=result.text.strip(), detected_language=detected), "groq"
         # Malayalam, a misdetected language or a mismatched script: one OpenAI pass.
+    return with_openai(wav, language_hint, settings)
+
+
+def with_openai(
+    wav: bytes, language_hint: Language | None, settings: Settings
+) -> tuple[Transcript, SttProvider]:
     first = openai_transcribe(wav, language_hint, settings)
-    retried = heard_again(
+    return heard_again(
         first, language_hint, lambda language: openai_transcribe(wav, language, settings)
-    )
-    return retried, "openai"
+    ), "openai"
 
 
 def sarvam_transcript(wav: bytes, language_hint: Language | None, settings: Settings) -> Transcript:
     try:
         heard = providers.sarvam_transcribe(wav, language_hint, settings)
     except providers.PROVIDER_ERRORS:
-        # A Sarvam outage is reported, never silently retried with another provider.
+        # The caller lets OpenAI take over (services/standby.py).
         raise ProviderUnavailable("speech_unavailable") from None
     text = heard.transcript.strip()
     if not text or not heard.language_code:

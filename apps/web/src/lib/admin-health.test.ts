@@ -10,6 +10,7 @@ const row = (changes: object) => ({
   last_ok_at: "2026-12-22T15:09:00Z",
   expires_at: null,
   failures: null,
+  left: null,
   ...changes,
 });
 
@@ -28,6 +29,26 @@ test("a token that ends soon names the day", () => {
   assert.equal(healthLine(row({ ...token, state: "soon" })).badge, "Renew soon");
   assert.equal(healthLine(row({ ...token, state: "urgent" })).tone, "destructive");
   assert.equal(healthLine(row({ ...token, expires_at: null })).detail, "Works, with no end date");
+});
+
+test("a provider on the backup is a warning, and nobody answering is a failure", () => {
+  const voice = { name: "voice" as const };
+  assert.match(healthLine(row(voice)).detail, /^Last known to work on 22 Dec 2026/);
+  assert.equal(healthLine(row({ ...voice, state: "soon" })).badge, "On the backup");
+  assert.match(healthLine(row({ ...voice, state: "soon" })).detail, /OpenAI has taken over since 23 Dec 2026, 4:02/);
+  assert.equal(healthLine(row({ name: "entries", state: "failing" })).tone, "destructive");
+  assert.equal(healthLine(row({ ...voice, state: "off" })).detail, "Waiting for the first voice note");
+});
+
+test("places say how many are left, then that the list is full", () => {
+  const places = { name: "places" as const, last_ok_at: null };
+  assert.equal(healthLine(row({ ...places, left: 802 })).detail, "802 left before the waiting list");
+  assert.equal(healthLine(row({ ...places, left: 802 })).badge, "Open");
+  assert.equal(healthLine(row({ ...places, left: 50, state: "soon" })).badge, "Nearly full");
+  assert.deepEqual(
+    [healthLine(row({ ...places, left: 0, state: "urgent" }))].map((line) => [line.badge, line.detail]),
+    [["Full", "New people go on the waiting list"]],
+  );
 });
 
 test("what is off or new never claims to work", () => {

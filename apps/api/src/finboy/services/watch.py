@@ -1,10 +1,11 @@
 """Tells the owner when FinBoy stops working (docs/safety-net-round/contract.md).
 
-`python -m finboy.services.watch` runs every 10 minutes (deploy/finboy-watch.timer) and checks four
-things: whether messages get replies, how long the WhatsApp token lasts, whether the 8 pm job ran,
-and whether last night's backup left the server. Each result is a row in `watch_checks`, which
-admin System shows. A new problem is emailed to WARNING_EMAIL at once, a lasting one once a day,
-and its end once. Emails, rows and logs carry counts, times and fixed words only: never a name,
+`python -m finboy.services.watch` runs every 10 minutes (deploy/finboy-watch.timer) and checks
+whether messages get replies, how long the WhatsApp token lasts, whether the 8 pm job ran, whether
+last night's backup left the server and how many places are left. Which provider heard voice notes
+and read entries is noted as messages come in (`saw`). Each result is a row in `watch_checks`,
+which admin System shows. A new problem is emailed to WARNING_EMAIL at once, a lasting one once a
+day, and its end once. Emails, rows and logs carry counts, times and fixed words only: never a name,
 number, message, amount or token.
 """
 
@@ -21,6 +22,7 @@ from uuid import uuid4
 import httpx
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import and_, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -30,13 +32,15 @@ from finboy.core.logging import configure_logging
 from finboy.db.models.watch import WatchCheck
 from finboy.db.models.whatsapp import WhatsAppEveningSend, WhatsAppReceipt
 from finboy.db.session import build_engine
+from finboy.services.accounts import households
 from finboy.services.outbound_email import resend, templates
+from finboy.services.standby import Job, Outcome, Seen
 from finboy.services.whatsapp.config import ChannelUnavailable, channel_config
 
 logger = logging.getLogger(__name__)
 
 State = Literal["ok", "soon", "urgent", "failing"]
-Name = Literal["replies", "token", "evening", "backup"]
+Name = Literal["replies", "token", "evening", "backup", "voice", "entries", "places"]
 
 IN_A_ROW = 2  # one unanswered message may be a hiccup
 LOOK_BACK = 50  # the newest messages and sends read to count them
@@ -48,6 +52,7 @@ SOON, URGENT = timedelta(days=14), timedelta(days=3)
 EVENING, GRACE, EARLY = time(20), timedelta(minutes=75), timedelta(minutes=5)
 COPY_EVERY = timedelta(hours=26)
 AGAIN = timedelta(hours=24)
+FEW_PLACES = 50
 
 
 @dataclass(frozen=True)
@@ -157,6 +162,56 @@ def backup(row: WatchCheck, now: datetime) -> Finding:
     )
 
 
+def places(session: Session, settings: Settings) -> Finding:
+    """Few places left is told once, and a full list once more (SCRUM-91)."""
+    left = households.places_left(session, settings)
+    return Finding("urgent" if left == 0 else "soon" if left <= FEW_PLACES else "ok")
+
+
+_noted: dict[Job, Outcome] = {}
+
+
+def note(factory: sessionmaker[Session], found: Seen, now: datetime) -> None:
+    """After a message: keep which provider did what. One ordinary answer after another writes
+    nothing. Never raises: the message itself is already answered."""
+    for job, outcome in list(found.items()):
+        if outcome == "first" and _noted.get(job) == "first":
+            continue
+        try:
+            with factory() as session:
+                saw(session, job, outcome, now)
+            _noted[job] = outcome
+        except Exception:
+            logger.error("watch.note_failed", extra={"stage": job, "outcome": "unavailable"})
+
+
+def saw(session: Session, name: Job, outcome: Outcome, now: datetime) -> None:
+    """Which provider heard a voice note or read an entry (services/standby.py). One failure may be
+    a hiccup, so only a second in a row is a problem: "soon" while the backup does the job,
+    "failing" when nobody can. It lasts until the first provider answers again."""
+    session.execute(
+        insert(WatchCheck)
+        .values(name=name, state="ok", since=now, checked_at=now)
+        .on_conflict_do_nothing(index_elements=[WatchCheck.name])
+    )
+    row = session.get(WatchCheck, name, with_for_update=True, populate_existing=True)
+    assert row is not None
+    state: State = row.state  # type: ignore[assignment]
+    if outcome == "first":
+        state, row.failures, row.last_ok_at = "ok", None, now
+    elif outcome == "resting":
+        state = "soon" if state == "failing" else state
+    else:
+        row.failures = (row.failures or 0) + 1
+        if row.failures >= IN_A_ROW:
+            state = "soon" if outcome == "backup" else "failing"
+    if state != row.state:
+        logger.info("watch.changed", extra={"stage": name, "outcome": state})
+        row.state, row.since = state, now
+    row.checked_at = now
+    session.commit()
+
+
 def beat(session: Session, name: Name, now: datetime) -> None:
     """A job marks that it finished. This job tells the owner when the next mark is missing."""
     row = session.get(WatchCheck, name)
@@ -210,7 +265,7 @@ def tell(
         and _due(lost, now)
     )
     sent = 0
-    for name in ("token", "replies", "evening", "backup"):
+    for name in ("token", "replies", "voice", "entries", "evening", "backup", "places"):
         row = rows.get(name)
         if row is None:
             continue
@@ -218,7 +273,12 @@ def tell(
         if not over and not _due(row, now):
             continue
         if not (together and name == "token"):
-            message = templates.watch_over(row) if over else _message(settings, rows, row, now)
+            left = households.places_left(session, settings) if name == "places" else None
+            message = (
+                templates.watch_over(row, left=left)
+                if over
+                else _message(settings, rows, row, now, left=left)
+            )
             try:
                 send(settings, settings.warning_email, message, uuid4())
             except resend.EmailUnavailable, ValueError:
@@ -234,7 +294,12 @@ def tell(
 
 
 def _message(
-    settings: Settings, rows: dict[str, WatchCheck], row: WatchCheck, now: datetime
+    settings: Settings,
+    rows: dict[str, WatchCheck],
+    row: WatchCheck,
+    now: datetime,
+    *,
+    left: int | None = None,
 ) -> templates.Message:
     refused = rows.get("token")
     origin = str(settings.web_app_url).rstrip("/") if settings.web_app_url else None
@@ -243,6 +308,7 @@ def _message(
         token_refused=refused is not None and refused.state == "failing",
         link=f"{origin}/admin/system" if origin else None,
         now=now,
+        left=left,
     )
 
 
@@ -261,6 +327,9 @@ def run(
         ("replies", settings.whatsapp_enabled),
         ("token", settings.whatsapp_enabled),
         ("evening", evenings),
+        ("voice", settings.whatsapp_enabled),
+        ("entries", settings.whatsapp_enabled),
+        ("places", settings.signup_enabled),
     ):
         # What is switched off isn't watched, and starts afresh when it is switched on again.
         if not on and name in rows:
@@ -286,6 +355,8 @@ def run(
         found["evening"] = evening(rows.get("evening"), now)
     if "backup" in rows:
         found["backup"] = backup(rows["backup"], now)
+    if settings.signup_enabled:
+        found["places"] = places(session, settings)
     for name, finding in found.items():
         _record(session, rows, name, finding, now)
     session.commit()
