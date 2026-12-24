@@ -21,6 +21,7 @@ from sqlalchemy.orm import sessionmaker
 from finboy.core.clock import today_ist
 from finboy.core.config import Settings
 from finboy.db.session import build_engine
+from finboy.services import watch
 from finboy.services.imports.locking import import_lock
 from finboy.services.mail.security import MailError
 from finboy.services.pilot import households, report
@@ -125,9 +126,13 @@ def _remind(settings: Settings, factory: sessionmaker, *, job: str) -> int:
             "coach": coach.send_nudges,
             "evening": evening.send_evenings,
         }[job]
-        counts = send(factory, settings, config, client, datetime.now(UTC))
+        now = datetime.now(UTC)
+        counts = send(factory, settings, config, client, now)
     finally:
         client.close()
+    if job == "evening":
+        with factory() as session:
+            watch.beat(session, "evening", now)
     label = {
         "remind": "Reminders",
         "checkin": "Check-ins",

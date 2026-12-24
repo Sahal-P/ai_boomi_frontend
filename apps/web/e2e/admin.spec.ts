@@ -234,6 +234,13 @@ test("tidy stale sign-ups, and read the system settings", async ({ page }) => {
   await expect(page.getByText("Tidied: 2 sign-ups removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Nothing to tidy" })).toBeDisabled();
   await page.goto("/admin/system");
+  const health = page.getByRole("region", { name: "Health" });
+  await expect(health).toContainText("You get an email when something stops working");
+  const check = (name: string) => health.getByRole("listitem").filter({ hasText: name });
+  await expect(check("Answering on WhatsApp")).toContainText("Working");
+  await expect(check("WhatsApp token")).toContainText("Stops working on 4 Jan 2027");
+  await expect(check("8 pm job")).toContainText("Not working");
+  await expect(check("Backup off the server")).toContainText("Not set up yet");
   await expect(page.getByRole("region", { name: "Switches" })).toContainText("SIGNUP_ENABLED");
   await expect(page.getByRole("region", { name: "Providers" })).toContainText("Missing");
   await expect(page.getByRole("region", { name: "Service" })).toContainText("0014_admin");

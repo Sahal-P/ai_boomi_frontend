@@ -7,7 +7,7 @@ Households page lists, so the two always agree.
 import re
 from collections import Counter
 from dataclasses import asdict
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID
 
 from alembic.script import ScriptDirectory
@@ -22,6 +22,7 @@ from finboy.db.models.admin import AdminEvent, AdminSession, AdminUser
 from finboy.db.models.billing import BillingPayment
 from finboy.db.models.core import User
 from finboy.db.models.mail import ImportRun
+from finboy.db.models.watch import WatchCheck
 from finboy.db.models.whatsapp import WhatsAppDelivery
 from finboy.services import providers
 from finboy.services.accounts import households as accounts
@@ -41,6 +42,7 @@ from finboy.services.admin.views import (
     AdminRow,
     AuditPage,
     AuditRow,
+    HealthRow,
     Overview,
     SessionRow,
     SignupCounts,
@@ -166,8 +168,41 @@ def release_name() -> str | None:
     return name if RELEASE.fullmatch(name) else None
 
 
+WATCH_LATE = timedelta(minutes=30)  # the watch job runs every 10
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def health(session: Session, settings: Settings) -> list[HealthRow]:
+    """The watch job's last look. A part that is switched off shows as off, whatever it left."""
+    rows = {row.name: row for row in session.scalars(select(WatchCheck))}
+    on = {
+        "replies": settings.whatsapp_enabled,
+        "token": settings.whatsapp_enabled,
+        "evening": settings.whatsapp_enabled and settings.evening_checkin_enabled,
+        "backup": True,
+    }
+    return [
+        HealthRow(
+            name=name,
+            state=row.state,
+            since=row.since,
+            checked_at=row.checked_at,
+            last_ok_at=row.last_ok_at,
+            expires_at=row.expires_at,
+            failures=row.failures,
+        )
+        if (row := rows.get(name)) is not None and running
+        else HealthRow(name=name, state="off")
+        for name, running in on.items()
+    ]
+
+
 def system(session: Session, settings: Settings) -> SystemStatus:
     database, schema, active, open_payments = "connected", "unavailable", None, None
+    found: list[HealthRow] = []
     try:
         revision = session.scalar(text("SELECT version_num FROM alembic_version"))
         schema = "current" if revision == SCHEMA_HEAD else "behind"
@@ -177,6 +212,8 @@ def system(session: Session, settings: Settings) -> SystemStatus:
             .where(ImportRun.status.in_(["queued", "running"]))
         )
         open_payments = renewals.open_payments(session)
+        if schema == "current":
+            found = health(session, settings)
     except SQLAlchemyError:
         session.rollback()
         database = "unavailable"
@@ -202,6 +239,7 @@ def system(session: Session, settings: Settings) -> SystemStatus:
             "conversation_log_enabled": settings.conversation_log_enabled,
             "evening_checkin_enabled": settings.evening_checkin_enabled,
             "evening_first_enabled": settings.evening_first_enabled,
+            "personal_categories_enabled": settings.personal_categories_enabled,
         },
         limits={
             "signup_limit": settings.signup_limit,
@@ -236,6 +274,12 @@ def system(session: Session, settings: Settings) -> SystemStatus:
         razorpay_mode=settings.razorpay_mode,
         active_imports=active,
         open_payments=open_payments,
+        health=found,
+        watch_running=any(
+            row.checked_at is not None and _aware(row.checked_at) > datetime.now(UTC) - WATCH_LATE
+            for row in found
+        ),
+        warnings_by_email=bool(settings.warning_email and settings.resend_api_key),
     )
 
 

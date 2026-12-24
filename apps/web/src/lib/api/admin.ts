@@ -326,6 +326,17 @@ const overviewSchema = z.object({
 });
 export type Overview = z.infer<typeof overviewSchema>;
 
+const healthRowSchema = z.object({
+  name: z.enum(["replies", "token", "evening", "backup"]),
+  state: z.enum(["ok", "soon", "urgent", "failing", "off"]),
+  since: instant.nullable(),
+  checked_at: instant.nullable(),
+  last_ok_at: instant.nullable(),
+  expires_at: instant.nullable(),
+  failures: count.nullable(),
+});
+export type HealthRow = z.infer<typeof healthRowSchema>;
+
 const systemSchema = z.object({
   environment: z.string().max(32),
   release: z.string().max(40).nullable(),
@@ -339,6 +350,9 @@ const systemSchema = z.object({
   razorpay_mode: z.string().max(32),
   active_imports: count.nullable(),
   open_payments: count.nullable(),
+  health: z.array(healthRowSchema).max(10),
+  watch_running: z.boolean(),
+  warnings_by_email: z.boolean(),
 });
 export type SystemStatus = z.infer<typeof systemSchema>;
 

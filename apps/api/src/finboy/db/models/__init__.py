@@ -8,6 +8,7 @@ from finboy.db.models import feedback as feedback
 from finboy.db.models import money as money
 from finboy.db.models import statements as statements
 from finboy.db.models import visits as visits
+from finboy.db.models import watch as watch
 from finboy.db.models import whatsapp as whatsapp
 from finboy.db.models.core import User
 from finboy.db.models.ledger import (

@@ -1,0 +1,10 @@
+[Unit]
+Description=FinBoy watch, every 10 minutes
+
+[Timer]
+OnCalendar=*-*-* *:04/10:00
+Persistent=false
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target

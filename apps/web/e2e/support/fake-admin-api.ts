@@ -460,6 +460,14 @@ export class FakeAdminApi {
         razorpay_mode: "live",
         active_imports: 0,
         open_payments: 1,
+        health: [
+          { name: "replies", state: "ok", since: "2026-12-24T00:00:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: "2026-12-24T04:40:00Z", expires_at: null, failures: null },
+          { name: "token", state: "soon", since: "2026-12-24T00:00:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: null, expires_at: "2027-01-04T05:00:00Z", failures: null },
+          { name: "evening", state: "failing", since: "2026-12-23T14:30:00Z", checked_at: "2026-12-24T04:44:00Z", last_ok_at: "2026-12-22T15:00:00Z", expires_at: null, failures: null },
+          { name: "backup", state: "off", since: null, checked_at: null, last_ok_at: null, expires_at: null, failures: null },
+        ],
+        watch_running: true,
+        warnings_by_email: true,
       });
     }
     if (path === "/api/v1/admin/households") return ok(this.search(query));

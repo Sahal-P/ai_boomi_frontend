@@ -106,6 +106,7 @@ export const flagLabels: Record<string, string> = {
   conversation_log_enabled: "Message log",
   evening_checkin_enabled: "Evening check-in",
   evening_first_enabled: "First-evening message",
+  personal_categories_enabled: "Own categories",
 };
 
 export const limitLabels: Record<string, { label: string; unit: string }> = {

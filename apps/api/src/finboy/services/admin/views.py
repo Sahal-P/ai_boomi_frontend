@@ -308,6 +308,19 @@ class Overview(BaseModel):
     feedback_new: int = 0
 
 
+class HealthRow(BaseModel):
+    """What the watch job last found (docs/safety-net-round/contract.md); "off" before its first
+    look, or while that part of FinBoy is switched off."""
+
+    name: Literal["replies", "token", "evening", "backup"]
+    state: Literal["ok", "soon", "urgent", "failing", "off"]
+    since: datetime | None = None
+    checked_at: datetime | None = None
+    last_ok_at: datetime | None = None
+    expires_at: datetime | None = None
+    failures: int | None = None
+
+
 class SystemStatus(BaseModel):
     environment: str
     release: str | None
@@ -320,6 +333,10 @@ class SystemStatus(BaseModel):
     razorpay_mode: str
     active_imports: int | None
     open_payments: int | None
+    health: list[HealthRow]
+    # Whether the watch job itself looked in the last half hour, and whether it can email.
+    watch_running: bool
+    warnings_by_email: bool
 
 
 class AdminRow(BaseModel):

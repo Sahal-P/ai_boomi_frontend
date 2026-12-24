@@ -25,12 +25,14 @@ from finboy.db.models.billing import BillingPayment, RazorpayEnrollment
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.mail import AuditEvent
+from finboy.db.models.watch import WatchCheck
 from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppReceipt
+from finboy.services import watch
 from finboy.services.accounts.households import erase_household
 from finboy.services.admin import actions, cli
 from finboy.services.admin.households import short
 from finboy.services.billing import links
-from sqlalchemy import inspect, or_, select, text, update
+from sqlalchemy import delete, inspect, or_, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import sessionmaker
 
@@ -455,11 +457,42 @@ def test_overview_and_system_show_counts_and_settings_never_secrets(world: World
     system = mine.get("/api/v1/admin/system")
     body = system.json()
     assert (body["database"], body["schema_status"]) == ("connected", "current")
-    assert body["schema_head"] == "0030_first_evening" and body["flags"]["billing_enabled"] is True
+    assert body["schema_head"] == "0031_watch" and body["flags"]["billing_enabled"] is True
     assert body["limits"]["admin_session_hours"] == settings.admin_session_hours
     assert set(body["providers"].values()) <= {"configured", "missing", "disabled", "off"}
     for secret in (ENCRYPTION_KEY, SESSION_KEY, "s4ltForTestsOnly", "tEsTkY", "postgresql"):
         assert secret not in system.text
+
+
+def test_system_shows_what_the_watch_job_found(world: World, api: FastAPI) -> None:
+    settings, pg = world
+    create_admin(pg, ADMIN)
+    mine = signed_in(api, ADMIN)
+
+    def clear() -> None:
+        with pg() as session:
+            session.execute(delete(WatchCheck))
+            session.commit()
+
+    def read() -> tuple[dict[str, Any], dict[str, Any]]:
+        body = mine.get("/api/v1/admin/system").json()
+        return body, {row["name"]: row for row in body["health"]}
+
+    clear()
+    body, rows = read()
+    assert {row["state"] for row in rows.values()} == {"off"} and len(rows) == 4
+    assert (body["watch_running"], body["warnings_by_email"]) == (False, False)
+    now = datetime.now(UTC)
+    with pg() as session:
+        watch.beat(session, "backup", now)
+        watch._record(session, {}, "token", watch.Finding("soon", expires_at=now), now)
+        session.commit()
+    body, rows = read()
+    clear()
+    assert body["watch_running"] is True
+    assert rows["backup"]["state"] == "ok" and rows["backup"]["last_ok_at"]
+    # A part that is switched off shows as off, whatever the job left behind.
+    assert rows["token"]["state"] == ("soon" if settings.whatsapp_enabled else "off")
 
 
 def load_migration() -> Any:

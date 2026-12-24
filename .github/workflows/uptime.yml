@@ -1,0 +1,26 @@
+name: FinBoy uptime
+
+# The watch job runs on the server, so it can't report that the server is down
+# (docs/safety-net-round/contract.md). When a run here fails, GitHub emails the person who last
+# changed the schedule. GitHub stops schedules in a public repository after 60 days without a push.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  open:
+    if: github.repository == 'Sahal-P/ai_boomi_frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      # Four more tries over two minutes, so a restart during a release isn't an outage.
+      TRY: --fail --silent --show-error --output /dev/null --max-time 20 --retry 4 --retry-delay 30 --retry-all-errors
+    steps:
+      - name: Open the website
+        run: curl $TRY https://finboy.io/
+      - name: Ask the API how it is
+        if: always()
+        run: curl $TRY https://finboy-api.antlegs.in/api/v1/health

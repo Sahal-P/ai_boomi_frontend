@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     # Where a new household feedback report is announced (docs/feedback-round/contract.md).
     feedback_email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    # Where the watch job reports that FinBoy stopped working (docs/safety-net-round/contract.md).
+    # Unset means admin System shows the problem and nobody is emailed.
+    warning_email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
     openai_extraction_model: str | None = None
     openai_assistant_model: str | None = None
@@ -245,6 +248,7 @@ class Settings(BaseSettings):
         "deepseek_api_key",
         "resend_api_key",
         "feedback_email",
+        "warning_email",
         "openai_extraction_model",
         "openai_assistant_model",
         "openai_transcribe_model",
