@@ -29,6 +29,7 @@ from finboy.services.conversations import store
 from finboy.services.speech import service as speech
 from finboy.services.speech.media import InvalidAudio
 from finboy.services.whatsapp import (
+    autopay,
     capture,
     documents,
     pilot,
@@ -228,7 +229,10 @@ def process_question(
             with stages.time("wait"):
                 turn.enter_context(turns.turn(binding_id, receipt_id))
             binding = session.get(WhatsAppBinding, binding_id)
-            if binding is None or (not binding.enabled and question.command != "stop"):
+            leaving = question.command == "stop_autopay"
+            if binding is None or (
+                not binding.enabled and question.command != "stop" and not leaving
+            ):
                 receipts.finish(session, receipt_id, error="disabled")
                 return
             if question.provider_at < datetime.now(UTC) - timedelta(hours=24):
@@ -281,6 +285,11 @@ def process_question(
                 self_serve=self_serve,
                 heard=written_language(question),
             )
+            if leaving:
+                # Before any pause or trial gate, and after STOP too (docs/safety-net-round).
+                stop = autopay.ask if binding.enabled else autopay.stop_while_off
+                receipts.finish(session, receipt_id, error=stop(conversation))
+                return
             if question.command:
                 if diary and question.command in {"en", "hi", "ml"} and not binding.consented_at:
                     # The language sticks (receipts.admit). The first message agrees and welcomes.
@@ -310,6 +319,8 @@ def process_question(
                         else {}
                     ),
                 }[question.command]
+                if question.command == "stop":
+                    response += autopay.still_on(conversation)
                 ok = send_reply(
                     session,
                     config,
@@ -363,6 +374,7 @@ def process_question(
                     "checkin_opt_in",
                     "coach_opt_in",
                     "evening_opt_in",
+                    "stop_autopay",
                 } or (purpose == "evening" and tapped is not None and tapped[1] == "stopevening"):
                     error = pilot.tap(conversation)
                 else:

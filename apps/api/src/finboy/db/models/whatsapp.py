@@ -123,7 +123,7 @@ class WhatsAppPrompt(Base):
             "'reminder_opt_in','web_login','link','saved','pick_item','pick_category',"
             "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo',"
             "'evening_opt_in','evening','pick_group','drop_personal','clear_day',"
-            "'first_evening')",
+            "'first_evening','stop_autopay')",
             name="purpose",
         ),
         CheckConstraint("state IN ('open','answered','expired','superseded')", name="state"),

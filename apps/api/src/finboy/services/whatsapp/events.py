@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, ValidationError
 
 from finboy.services.accounts import visits
+from finboy.services.money.personal_categories import key
 from finboy.services.whatsapp.config import ChannelConfig
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,42 @@ SPOKEN_LANGUAGES = {
     "हिंदी": "hi",
     "हिन्दी": "hi",
 }  # every other match names Malayalam
+# A whole message asking to stop AutoPay: "cancel my subscription", "autopay बंद करो", "ഓട്ടോപേ
+# നിർത്തൂ" (docs/safety-net-round/contract.md). A name or a number beside it means something else.
+_PAID = r"(?:auto ?pay(?:ment)?|premium|subscription|membership|(?:free )?trial|plan)"
+_PAID_HI = r"(?:ऑटो ?पे|प्रीमियम|सब्सक्रिप्शन|सदस्यता|(?:फ़्री |फ्री |मुफ़्त |मुफ्त )?ट्रायल|प्लान|" + _PAID + ")"
+_PAID_ML = r"(?:ഓട്ടോ ?പേ|ഓട്ടോ ?പെ|പ്രീമിയം|സബ്സ്ക്രിപ്ഷൻ|(?:ഫ്രീ |സൗജന്യ )?ട്രയൽ|പ്ലാൻ|" + _PAID + ")"
+_DO_ML = r"(?:ചെയ്യൂ|ചെയ്യുക|ചെയ്യണം|ചെയ്യാമോ|ആക്കൂ|ആക്കുക|ആക്കണം)"
+_DO_MANGLISH = r"(?:cheyyu|cheyyoo|cheyyuka|cheyyanam|cheyyamo|aakku|akku|aakkanam|akkanam)"
+STOP_AUTOPAY = re.compile(
+    key(
+        r"(?:(?:please|pls|plz|how to|how do i|how can i|can i|can you|i want to|want to|i need to"
+        r"|need to) )*(?:stop|cancel|turn off|switch off|end|disable|deactivate|remove"
+        r"|unsubscribe(?: from)?) (?:my |the |this |your )?(?:finboy )?(?:premium )?"
+        + _PAID
+        + r"(?: (?:please|pls|plz|now|today))*|unsubscribe|"
+        + _PAID
+        + r" (?:stop|cancel|cancellation|off)(?: (?:please|pls|plz))?"
+        r"|(?:मेरा |मेरी |मुझे |mera |meri |mujhe )?"
+        + _PAID_HI
+        + r" (?:को |ko )?(?:बंद|बन्द|रद्द|कैंसल|कैंसिल|cancel|stop|band|bandh|radd)"
+        r"(?: (?:करो|करें|करे|करदो|कर दो|कर दीजिए|कीजिए|करना है|करना|कर|karo|kardo|kar do"
+        r"|kar dijiye|kijiye|karna hai|karna|kare|karein|karen))?"
+        r"|(?:എന്റെ |എൻ്റെ |എൻറെ |എനിക്ക് |ente |enikku |enikk )?"
+        + _PAID_ML
+        + r" (?:നിർത്തൂ|നിർത്തു|നിർത്തുക|നിർത്തണം|നിർത്താൻ|നിർത്താമോ|റദ്ദാക്കൂ|റദ്ദാക്കുക|റദ്ദാക്കണം"
+        r"|വേണ്ട|വേണ്ടാ|ഒഴിവാക്കൂ|ഒഴിവാക്കണം|(?:ക്യാൻസൽ|കാൻസൽ|ഓഫ്)(?: "
+        + _DO_ML
+        + r")?|nirthu|nirthoo|nirthuka|nirthanam|nirthan|nirthamo|venda|ozhivakku|ozhivakkanam"
+        r"|(?:cancel|off) " + _DO_MANGLISH + ")"
+    )
+)
 AD_ID = re.compile(r"[0-9]{1,32}")
+
+
+def asks_to_stop_autopay(text: str) -> bool:
+    plain = " ".join(re.sub(r"[.,!?।*\"'🙏]+", " ", key(text)).split())
+    return STOP_AUTOPAY.fullmatch(plain) is not None
 
 
 def asked_language(text: str) -> str | None:
@@ -134,7 +170,13 @@ class InboundQuestion:
     @property
     def command(self) -> str | None:
         text = self.text.strip().lower()
-        return COMMANDS.get(text) or (asked_language(text) if text else None)
+        if not text:
+            return None
+        return (
+            COMMANDS.get(text)
+            or asked_language(text)
+            or ("stop_autopay" if asks_to_stop_autopay(text) else None)
+        )
 
 
 MESSAGE_ID = re.compile(r"[A-Za-z0-9_.=+/-]{1,256}")

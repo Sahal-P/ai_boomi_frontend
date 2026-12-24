@@ -165,7 +165,7 @@ def admit(
         )
         state = (
             "ignored"
-            if stale or (not binding.enabled and command not in {"start", "stop"})
+            if stale or (not binding.enabled and command not in {"start", "stop", "stop_autopay"})
             else "admitted"
         )
         receipt_id = session.scalar(

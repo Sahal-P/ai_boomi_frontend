@@ -24,6 +24,8 @@ CHOICES = frozenset(
     | {"more"}
     # "Remove today's 5 entries?" (docs/day-two-round/contract.md); putting back is "putback".
     | {"clearday", "keepday"}
+    # "Stop AutoPay?" (docs/safety-net-round/contract.md).
+    | {"stopautopay", "keepautopay"}
     # The evening check-in's offer and its own buttons (docs/evening-round/contract.md).
     | {"evening", "noevening", "addnow", "nothing", "stopevening"}
     # A household's own names (own_1-own_10) and "Not a category" (personal categories).
@@ -55,6 +57,7 @@ LIFETIME = {
     "first_evening": timedelta(days=30),
     # "Remove today's 5 entries?" and, after it, "Put them back" (docs/day-two-round).
     "clear_day": timedelta(days=1),
+    "stop_autopay": timedelta(days=1),
     "evening": timedelta(days=7),
     # Which group a new household name counts under: a day, so people can still answer it;
     # and which name to remove at the cap of ten (docs/personal-categories/contract.md).
@@ -237,6 +240,7 @@ def find(session: Session, binding: WhatsAppBinding, prompt_id: UUID) -> WhatsAp
 # the question it does. The evening messages are answered until the night is over.
 ASKS: dict[str, tuple[str, str, timedelta]] = {
     "clear_day": ("clearday", "keepday", timedelta(minutes=30)),
+    "stop_autopay": ("stopautopay", "keepautopay", timedelta(minutes=30)),
     "evening_opt_in": ("evening", "noevening", timedelta(minutes=30)),
     "first_evening": ("addnow", "noevening", timedelta(hours=12)),
     "evening": ("addnow", "nothing", timedelta(hours=12)),

@@ -56,6 +56,7 @@ from finboy.services.ux import decisions
 from finboy.services.ux.obligations import ObligationCorrection, correct_obligation
 from finboy.services.ux.state import TaskError, data_version
 from finboy.services.whatsapp import (
+    autopay,
     capture,
     categories,
     cfo,
@@ -79,7 +80,7 @@ from finboy.services.whatsapp import (
 from finboy.services.whatsapp import coach as coaching
 from finboy.services.whatsapp import memory as memory_commands
 from finboy.services.whatsapp.config import ChannelConfig
-from finboy.services.whatsapp.events import InboundQuestion
+from finboy.services.whatsapp.events import InboundQuestion, asks_to_stop_autopay
 from finboy.services.whatsapp.meta import InvalidMedia, Listing, MetaClient, MetaUnavailable
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -147,6 +148,8 @@ class Conversation:
     # This turn saved a new entry (not an old one put back or corrected), so Start My Free
     # Trial may follow it (docs/day-two-round/contract.md).
     entered: bool = False
+    # This turn was about stopping AutoPay: no trial line or reminder card follows its reply.
+    settling: bool = False
 
     @property
     def language(self) -> Language:
@@ -360,6 +363,8 @@ def handle(conversation: Conversation) -> str | None:
     if conversation.binding.consented_at is not None:
         _offer_waiting_due(conversation)
         _remind(conversation)
+        if conversation.settling:
+            return error
         if conversation.question.kind != "text" or not premium.is_command(
             conversation.question.text
         ):
@@ -375,6 +380,8 @@ def account_command(
 ) -> Callable[[Conversation], str | None] | None:
     """Preferences and privacy controls remain available when the diary is paused."""
     advising = conversation.settings.advisor_enabled
+    if conversation.self_serve and asks_to_stop_autopay(text):
+        return autopay.ask  # spoken; typed, it is a command the processor takes first
     command = memory_commands.command(text) if advising else None
     if command is None and conversation.config.messages:
         command = memory_commands.clearing(text)  # kept messages can always be cleared
@@ -2754,6 +2761,8 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("clear_day", "clearday"): clearing.choice,
     ("clear_day", "keepday"): clearing.choice,
     ("clear_day", "putback"): clearing.put_back,
+    ("stop_autopay", "stopautopay"): autopay.choice,
+    ("stop_autopay", "keepautopay"): autopay.choice,
     ("evening_opt_in", "evening"): evening.choice,
     ("evening_opt_in", "noevening"): evening.choice,
     ("first_evening", "evening"): evening.choice,

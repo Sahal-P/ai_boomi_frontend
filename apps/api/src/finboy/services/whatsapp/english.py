@@ -836,6 +836,20 @@ AUTOPAY_ON = (
 AUTOPAY_ATTENTION = "There’s a payment issue. Open Plan in FinBoy to check your subscription."
 AUTOPAY_UNAVAILABLE = "Payments are temporarily unavailable."
 
+# Stopping AutoPay (docs/safety-net-round/contract.md). Button titles hold at most 20 characters.
+AUTOPAY_STOP_TRIAL = "Stop AutoPay? You won't be charged, and Premium stays free until {date}."
+AUTOPAY_STOP_PAID = "Stop AutoPay? There'll be no more charges, and Premium stays until {date}."
+AUTOPAY_STOP_NOW = "Stop AutoPay? There'll be no more charges."
+AUTOPAY_STOP_YES, AUTOPAY_STOP_NO = "Yes, stop it", "Keep it"
+AUTOPAY_STOPPED = "✅ AutoPay is off. Nothing more will be charged. Your records stay here."
+AUTOPAY_KEPT = "👍 AutoPay stays on."
+AUTOPAY_NOT_ON = "AutoPay isn't on, so nothing will be charged."
+AUTOPAY_NOT_STOPPED = (
+    "⚠️ I couldn't stop AutoPay just now, so it's still on. "
+    "Please send *stop autopay* again in a few minutes."
+)
+AUTOPAY_AFTER_STOP = "AutoPay is still on. To stop it too, send *stop autopay*."
+
 
 # The evening check-in (docs/evening-round/contract.md). Button titles hold at most 20
 # characters; the check-in's three match the approved templates' quick replies.

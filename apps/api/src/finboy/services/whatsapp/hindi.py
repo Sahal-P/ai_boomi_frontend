@@ -765,6 +765,19 @@ AUTOPAY_ON = "सदस्यता सेट है। Razorpay से भु�
 AUTOPAY_ATTENTION = "भुगतान में समस्या है। सदस्यता देखने के लिए FinBoy में Plan खोलें।"
 AUTOPAY_UNAVAILABLE = "अभी भुगतान उपलब्ध नहीं है।"
 
+# Stopping AutoPay (docs/safety-net-round/contract.md). Button titles hold at most 20 characters.
+AUTOPAY_STOP_TRIAL = "AutoPay बंद कर दूँ? कोई पैसा नहीं कटेगा, और {date} तक Premium मुफ़्त रहेगा।"
+AUTOPAY_STOP_PAID = "AutoPay बंद कर दूँ? आगे कोई पैसा नहीं कटेगा, और {date} तक Premium चलता रहेगा।"
+AUTOPAY_STOP_NOW = "AutoPay बंद कर दूँ? आगे कोई पैसा नहीं कटेगा।"
+AUTOPAY_STOP_YES, AUTOPAY_STOP_NO = "हाँ, बंद करें", "चालू रखें"
+AUTOPAY_STOPPED = "✅ AutoPay बंद हो गया। अब कोई पैसा नहीं कटेगा। आपका हिसाब यहीं रहेगा।"
+AUTOPAY_KEPT = "👍 AutoPay चालू रहेगा।"
+AUTOPAY_NOT_ON = "AutoPay चालू नहीं है, इसलिए कोई पैसा नहीं कटेगा।"
+AUTOPAY_NOT_STOPPED = (
+    "⚠️ अभी AutoPay बंद नहीं हो पाया, वह अब भी चालू है। कुछ मिनट बाद फिर *autopay बंद करो* भेजिए।"
+)
+AUTOPAY_AFTER_STOP = "AutoPay अब भी चालू है। उसे भी बंद करना हो, तो *autopay बंद करो* भेजिए।"
+
 
 # The evening check-in (docs/evening-round/contract.md), as in english.py.
 EVENING_ASK = "🔔 क्या मैं रात 8 बजे दिन का खर्च लिखने की याद दिलाऊँ?"

@@ -794,6 +794,20 @@ AUTOPAY_ON = "സബ്സ്ക്രിപ്ഷൻ സജ്ജമായി. 
 AUTOPAY_ATTENTION = "പേയ്മെന്റിൽ പ്രശ്നമുണ്ട്. സബ്സ്ക്രിപ്ഷൻ പരിശോധിക്കാൻ FinBoy-ൽ Plan തുറക്കൂ."
 AUTOPAY_UNAVAILABLE = "പേയ്മെന്റുകൾ ഇപ്പോൾ ലഭ്യമല്ല."
 
+# Stopping AutoPay (docs/safety-net-round/contract.md). Button titles hold at most 20 characters.
+AUTOPAY_STOP_TRIAL = "AutoPay നിർത്തട്ടെ? പണം ഈടാക്കില്ല, {date} വരെ Premium സൗജന്യമായി തുടരും."
+AUTOPAY_STOP_PAID = "AutoPay നിർത്തട്ടെ? ഇനി പണം ഈടാക്കില്ല, {date} വരെ Premium തുടരും."
+AUTOPAY_STOP_NOW = "AutoPay നിർത്തട്ടെ? ഇനി പണം ഈടാക്കില്ല."
+AUTOPAY_STOP_YES, AUTOPAY_STOP_NO = "അതെ, നിർത്തൂ", "തുടരട്ടെ"
+AUTOPAY_STOPPED = "✅ AutoPay നിർത്തി. ഇനി പണം ഈടാക്കില്ല. നിങ്ങളുടെ കണക്കുകൾ ഇവിടെത്തന്നെ ഉണ്ടാകും."
+AUTOPAY_KEPT = "👍 AutoPay തുടരും."
+AUTOPAY_NOT_ON = "AutoPay ഓൺ അല്ല, അതുകൊണ്ട് പണം ഈടാക്കില്ല."
+AUTOPAY_NOT_STOPPED = (
+    "⚠️ ഇപ്പോൾ AutoPay നിർത്താൻ കഴിഞ്ഞില്ല, അത് ഇപ്പോഴും ഓണാണ്. "
+    "കുറച്ചു മിനിറ്റ് കഴിഞ്ഞ് *autopay നിർത്തൂ* എന്ന് വീണ്ടും അയക്കൂ."
+)
+AUTOPAY_AFTER_STOP = "AutoPay ഇപ്പോഴും ഓണാണ്. അതും നിർത്താൻ *autopay നിർത്തൂ* എന്ന് അയക്കൂ."
+
 
 # The evening check-in (docs/evening-round/contract.md), as in english.py.
 EVENING_ASK = "🔔 ദിവസത്തെ ചെലവ് ചേർക്കാൻ രാത്രി 8 മണിക്ക് ഓർമ്മിപ്പിക്കട്ടെ?"

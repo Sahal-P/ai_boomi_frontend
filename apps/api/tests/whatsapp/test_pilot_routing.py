@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from finboy.core.config import Settings
-from finboy.services.whatsapp import english, hindi, malayalam, processor
+from finboy.services.whatsapp import autopay, english, hindi, malayalam, processor
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.events import InboundQuestion
 
@@ -68,8 +68,11 @@ def test_diary_households_hear_their_chosen_language(
     binding.consented_at = datetime.now(UTC)
     session = factory.return_value.__enter__.return_value
     session.execute.return_value.one_or_none.return_value = household(joined_via="whatsapp")
+    asked: list[bool] = []
+    monkeypatch.setattr(autopay, "is_on", lambda *_args: bool(asked.append(True)))
     processor.process_question(factory, wa_settings, config, receipt.id, question(words))
     assert send.call_args.kwargs["text"] == reply
+    assert bool(asked) is (reply == malayalam.STOP_REPLY)  # only STOP looks for AutoPay
 
 
 def test_a_language_chosen_on_the_first_message_welcomes_in_it(
