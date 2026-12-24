@@ -887,7 +887,7 @@ FREE_ENTRIES_PHOTO = "📷 സൗജന്യ ട്രയൽ തുടങ്ങ
 CATEGORY_OWN_HINT = "ലിസ്റ്റിൽ ഇല്ലേ? ഒരു പേര് എഴുതൂ, ഉദാഹരണം: കുറി"
 PERSONAL_TIP = (
     "💡 ടിപ്പ്: സ്ഥിരമായി പണം കൊടുക്കുന്ന കാര്യങ്ങൾക്കാണ് സ്വന്തം വിഭാഗം നല്ലത്, ഉദാഹരണം "
-    "കുറി, വേലക്കാരി; ഒറ്റത്തവണ കടകൾക്ക് വേണ്ട."
+    "കുറി, ജോലിക്കാരി; ഒറ്റത്തവണ കടകൾക്ക് വേണ്ട."
 )
 GROUP_OPEN, GROUP_SECTION = "ഗ്രൂപ്പ്", "ഗ്രൂപ്പുകൾ"
 NOT_A_CATEGORY = "✖️ വിഭാഗം അല്ല"
@@ -928,4 +928,4 @@ def dropped_retype(name: str) -> str:
 
 def personal_changed(name: str, counterparty: str | None) -> str:
     text = f"🏷️ വിഭാഗം {name} ആക്കി."
-    return text + (f" ഇനി {counterparty} ഇതിൽത്തന്നെ ചേർക്കും." if counterparty else "")
+    return text + (f" ഇനി {counterparty} എന്നതും ഇതിൽത്തന്നെ ചേർക്കും." if counterparty else "")
