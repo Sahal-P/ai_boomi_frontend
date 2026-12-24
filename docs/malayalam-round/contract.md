@@ -72,7 +72,8 @@ amounts ([voice](../voice.md)).
 **Voice:**
 - Web Ask and quick add's **Say it** auto-detect the language.
 - WhatsApp voice notes are sent with the household's language as a hint.
-- A failure is reported, never retried with another provider.
+- A failure was reported, never retried with another provider. Since 24 December 2026 OpenAI takes over
+  ([trial set-up round](../trial-setup-round/contract.md)).
 - Nothing heard means an empty transcript, and FinBoy never guesses.
 
 **WhatsApp:** a text in Malayalam script is answered in Malayalam, and `ml` chooses it at any time

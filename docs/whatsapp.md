@@ -811,6 +811,16 @@ See `docs/day-two-round/contract.md`.
 - **Amount.** The question names what is saved: "This is saved as ₹20. Send the right amount, like
   400. If ₹20 is right, just send your next spend."
 
+## When a provider is down (24 December 2026)
+
+See `docs/trial-setup-round/contract.md`.
+
+- Sarvam hears voice notes and DeepSeek reads entries. If either doesn't answer within 8 seconds, OpenAI
+  takes over, and for the next minute messages go straight there.
+- When nobody can hear a voice note, the reply is "🎤 I can't listen to voice notes right now. Please type
+  it, like *chai 20*." An unclear recording still gets "I couldn't hear that clearly".
+- The owner is emailed after two failures in a row, and when the usual provider is back.
+
 ## Stopping AutoPay (24 December 2026)
 
 See `docs/safety-net-round/contract.md`.
@@ -853,6 +863,10 @@ available. The offer shows the first ₹99 billing date in IST. The switch defau
   (`WHATSAPP_TRIAL_CARD_AFTER`, default 3), or the last free one if that comes sooner, in the
   reply's offer slot. An entry corrected or put back isn't a new one. The evening check-in's offer
   can follow it in the follow-up slot (`docs/day-two-round/contract.md`).
+- **Setting it up:** the button opens the pay page. It passes the household's number to Razorpay, so the
+  window opens on the payment apps, and says what comes next in the person's language. If the window is
+  closed, it asks once what stopped them. FinBoy keeps how far each household got, in fixed codes, for
+  admin Growth (`docs/trial-setup-round/contract.md`).
 - **Photos and statements:** they wait for the trial. A photo's reply says to type or say the
   entry instead.
 - **After the free entries:**

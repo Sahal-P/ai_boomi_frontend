@@ -348,7 +348,8 @@ Any other model, or a missing key or voice, gives `configuration_missing`.
   (`script_language`).
 - Empty text or a null language gives an empty `unknown` transcript, so WhatsApp never acts on
   a guess.
-- Any failure is `speech_unavailable` and is never retried on another provider.
+- Since 24 December 2026 it gets one try of 8 seconds. If it fails, OpenAI hears the voice note
+  (`docs/trial-setup-round/contract.md`). `speech_unavailable` means that neither could.
 
 **Malayalam speech:**
 - JSON `POST /text-to-speech` with `language_code=ml-IN`, `speech_sample_rate=24000` and

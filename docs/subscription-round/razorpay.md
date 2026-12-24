@@ -8,9 +8,10 @@ the first paid month during checkout. Each mandate is configured for 60 monthly 
 The household session still carries the plan. A signed-in household or an existing WhatsApp
 pay-link holder starts checkout and can submit the signed result. The browser gets Razorpay's key
 ID, the subscription ID, and an opaque FinBoy checkout ID. Razorpay collects payment contact
-details in its Checkout. On a WhatsApp pay link, matching signed-in households can opt in
-to prefill their linked number. The number stays editable, isn't added to the link, and
-isn't returned to anonymous holders. Razorpay collects any remaining fields directly.
+details in its Checkout. From a WhatsApp pay link, FinBoy passes on the household's own number, and
+the page says so first ([trial set-up round](../trial-setup-round/contract.md)). The number isn't in
+the link or in the page's data. The owner keeps "Collect email from customers" off in Razorpay's
+dashboard; with it on, the window demands an email address before it shows a payment app.
 FinBoy keeps no new card, bank, UPI or contact details.
 
 Only the raw-body signature-verified webhook is exempt from the API's Origin requirement.

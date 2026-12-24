@@ -576,3 +576,23 @@ finboy_advisor and finboy_billing; migration `0031_watch`; no new dependency. Th
 of the repository, which is public. Warnings, rows and logs carry counts, times and fixed words only.
 `whatsapp_phone_number_id` and `whatsapp_business_account_id` are secrets in Settings: use
 `.get_secret_value()`, and give tests stand-ins that mask them.
+
+## Trial set-up round — 24 December 2026
+
+From feat/finboy-safety-net 3e8a1a4 (not released) the human asked for the next round. In December, 87
+households were sent Start My Free Trial, 14 opened Razorpay's window and 3 finished: the window demands a
+phone number and an email address before it shows a payment app. The round covers SCRUM-89, 90 and 91.
+- **AutoPay stays first**, as the human confirmed after seeing the numbers.
+- **The payment step:** a WhatsApp pay link passes the household's own number to Razorpay, and the page says
+  so first. The page gives three steps, asks once what stopped people, and `trial_setups` keeps how far each
+  household got, in fixed codes. The owner turns off Razorpay's email question in its dashboard.
+- **A backup for models:** when Sarvam or DeepSeek fails or hangs, OpenAI hears the voice note or reads the
+  entry (`services/standby.py`). The watch job emails the owner about it.
+- **1,000 places** (`SIGNUP_LIMIT` in production), with an email at 50 left and when the list is full.
+
+`docs/trial-setup-round/contract.md` supersedes "prefill only for the matching signed-in household" and "never
+retried with another provider" (Sarvam and DeepSeek only) as documented there. One agent on
+feat/finboy-trial-setup, in the finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor
+and finboy_billing; migration `0032_trial_setup`; no new dependency. Logs, rows and emails never carry a phone
+number, UPI ID, bank text or User-Agent.
+
