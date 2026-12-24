@@ -46,8 +46,10 @@ Read-only counts from production and Razorpay on 24 December 2026, for household
 2. **The number.** A pay link's holder gets the household's WhatsApp number with the checkout, and the page
    says so first. The link goes only to that household's own chat. It ends after seven days, with "sign out
    everywhere" and after STOP. The number is never in the page's own data or in a log.
-3. **The page** says in the person's language what comes next: choose an app, approve ₹5, nothing more
-   until the date. Razorpay's window opens in Hindi for Hindi chats; it has no Malayalam.
+3. **The page** is a yellow moment like the rest of `/pay` (`docs/design-system.md`), and says in the
+   person's language what comes next: choose an app, approve ₹5, nothing more until the date. The button
+   stays in reach at the bottom of the screen. Razorpay's window opens in Hindi for Hindi chats; it has
+   no Malayalam.
 4. **A closed window** brings one question, "What stopped you?", with four answers. If the payment had gone
    through after all, or does within two minutes, the page shows that instead.
 5. **An app's own browser** often can't open a payment app. There the link stays in the address, so "Open

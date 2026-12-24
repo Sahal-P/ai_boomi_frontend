@@ -1,24 +1,26 @@
 "use client";
 
-import { Camera, CircleCheck, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuestion, Mic } from "lucide-react";
+import { Camera, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuestion, Mic } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PaymentResult, useReceipt } from "@/components/billing/payment-result";
+import { TrialOffer } from "@/components/billing/trial-offer";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
+import { FreeMonthArt } from "@/components/illustrations/scenes";
 import { Button } from "@/components/ui/button";
 import { confirmCheckout, getPayLink, getReceipt, type PayLink, reportTrialStep, startLinkCheckout, type StopReason } from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
 import { isInAppBrowser } from "@/lib/in-app-browser";
 import { describeProblem, hasCode, type Problem } from "@/lib/messages";
-import { PAY_WORDS, TRIAL_OFFER_WORDS, payDate, trialChargeDate, type PayLanguage } from "@/lib/pay-copy";
+import { PAY_WORDS, payDate, type PayLanguage } from "@/lib/pay-copy";
 import { premiumUntil, rupees } from "@/lib/plan";
 import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
+import { cn } from "@/lib/utils";
 
 const ICONS = [Mic, MessageCircleQuestion, Camera, FileText] as const;
 const LANGUAGES: readonly PayLanguage[] = ["en", "hi", "ml"];
-const REASONS: readonly StopReason[] = ["app", "amount", "autopay", "later"];
 const TOKEN_KEY = "finboy-pay-link";
 // How long the page keeps looking for a confirmation after Razorpay's window is closed.
 const AFTER_CLOSING_MS = 120_000;
@@ -82,7 +84,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
-  const trialWords = TRIAL_OFFER_WORDS[language];
   const trialOffer = link?.trial_offer;
   // The household's number goes to Razorpay with Start, so nobody has to type it there.
   const sharesNumber = link?.can_prefill_whatsapp === true;
@@ -177,100 +178,16 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     ? `https://wa.me/${link.whatsapp_number}`
     : null;
 
-  if (!payment && !expired && plan?.awaiting_trial) {
-    return (
-      <main className="grid min-h-dvh place-items-center bg-neutral-950 px-4 py-8 text-neutral-100" lang={language}>
-        <section aria-labelledby="trial-offer-title" className="w-full max-w-xl rounded-3xl border border-neutral-700 bg-neutral-900 p-5 sm:p-8">
-          <h1 id="trial-offer-title" className="text-2xl font-semibold sm:text-3xl">{trialWords.title}</h1>
-          <p className="mt-4 text-base text-neutral-200">{trialWords.lead}</p>
-          <ul className="my-6 space-y-4">
-            {trialWords.benefits.map((benefit) => (
-              <li key={benefit} className="flex items-start gap-3">
-                <CircleCheck className="mt-0.5 size-5 shrink-0 text-green-500" aria-hidden="true" />
-                {benefit}
-              </li>
-            ))}
-          </ul>
-          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void pay(); }}>
-            {trialOffer && plan.can_pay && (
-              <>
-                <div id="trial-payment-terms" className="space-y-3 border-t border-neutral-700 pt-5 text-sm leading-relaxed text-neutral-200">
-                  <ol className="space-y-3">
-                    {[
-                      trialWords.choose,
-                      trialWords.approve,
-                      <>
-                        {trialWords.until.before}
-                        <strong className="text-white">{trialChargeDate(trialOffer.first_charge_at, language)}</strong>
-                        {trialWords.until.after}
-                      </>,
-                    ].map((step, index) => (
-                      <li key={index} className="flex items-start gap-3">
-                        <span
-                          aria-hidden="true"
-                          className="grid size-6 shrink-0 place-items-center rounded-full bg-neutral-700 text-xs font-semibold text-white tabular-nums"
-                        >
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0 pt-0.5">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p>{trialWords.stop}</p>
-                  {sharesNumber && <p>{words.numberShared}</p>}
-                </div>
-                {stopped && (
-                  <div role="status" className="rounded-2xl border border-neutral-600 bg-neutral-800 p-4">
-                    {stopped === "asking" ? (
-                      <>
-                        <p className="font-semibold">{trialWords.question}</p>
-                        <div className="mt-3 grid gap-2">
-                          {REASONS.map((reason) => (
-                            <button
-                              key={reason}
-                              type="button"
-                              onClick={() => answer(reason)}
-                              className="min-h-11 rounded-xl border border-neutral-500 px-4 py-2 text-left text-sm hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
-                            >
-                              {trialWords.reasons[reason]}
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-sm leading-relaxed">
-                        {stopped === "app" && isInAppBrowser(navigator.userAgent) ? trialWords.otherBrowser : trialWords.thanks}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {reviewDate && <p role="status" className="text-sm text-amber-300">{trialWords.refreshed}</p>}
-                <button
-                  type="submit"
-                  disabled={busy}
-                  aria-describedby="trial-payment-terms"
-                  className="flex min-h-12 w-full items-center justify-center rounded-xl bg-yellow-400 px-4 py-3 text-center font-semibold text-neutral-950 hover:bg-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-400 disabled:opacity-70"
-                >
-                  {busy ? words.opening : trialWords.start}
-                </button>
-              </>
-            )}
-            {!trialOffer && !problem && <p role="status" className="text-sm text-neutral-200">{words.unavailable}</p>}
-            {problem && <ProblemNotice problem={problem} />}
-          </form>
-          <p className="mt-5 flex flex-wrap gap-x-3 text-xs text-neutral-200">
-            <Link href="/terms" className="underline underline-offset-2">{words.terms}</Link>
-            <Link href="/refund-policy" className="underline underline-offset-2">{words.refunds}</Link>
-          </p>
-        </section>
-      </main>
-    );
-  }
+  const startingTrial = !payment && !expired && plan?.awaiting_trial === true;
 
   return (
     <main className="moment moment-page min-h-dvh" lang={language}>
       <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-10 sm:px-8">
-        <Brand />
+        {/* The drawing hangs beside the logo, which stays where it was while the link loaded. */}
+        <div className={cn("flex", startingTrial && "-mt-4 -mb-3 items-start justify-between gap-4")}>
+          <Brand className={startingTrial ? "mt-4" : ""} />
+          {startingTrial && <FreeMonthArt className="w-[6.25rem] shrink-0 sm:w-32" />}
+        </div>
         {payment ? (
           <>
             <PaymentResult
@@ -311,6 +228,18 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
               {words.loading}
             </p>
           )
+        ) : startingTrial ? (
+          <TrialOffer
+            language={language}
+            offer={plan.can_pay ? (trialOffer ?? null) : null}
+            sharesNumber={sharesNumber}
+            busy={busy}
+            refreshed={reviewDate}
+            stopped={stopped}
+            problem={problem}
+            onStart={() => void pay()}
+            onAnswer={answer}
+          />
         ) : (
           <>
             <header>

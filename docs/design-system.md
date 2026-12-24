@@ -199,6 +199,13 @@ capsule is decoration — never a swipe) with a sunflower `themeColor`; the land
 same moment with the existing headline and CTAs. Ask's greeting is not a moment: it sits on the
 field like the rest of the chat, under the resting orb.
 
+`/pay`, opened from WhatsApp, is a full-page moment in every state, the free-trial offer included:
+the logo, icons on white tints, the steps in one `lg-on-color` panel, and the black pill with its
+chevron capsule. While the page is longer than the screen the pill docks at the bottom, and the page
+fades into its own yellow beneath it. Never give a screen its own colours: the trial offer had a black
+page until 24 December 2026, between two yellow ones. An emoji in the brand's yellow vanishes on a
+moment, so draw it (`FreeMonthArt`'s heart).
+
 ## Thinking orbs (`components/feedback/thinking-orb.tsx`)
 
 [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs) 0.3.1 (MIT, 2D canvas, no
@@ -229,8 +236,8 @@ the ₹ coin as a currency illustration (separate from the companion logo). Patt
 paths use per-instance
 `useSvgId()`: a shared id breaks when a copy sits in a hidden subtree. Scenes (`scenes.tsx`,
 each well under 6 KB, decorative): `MoneyScene` (sign-in, landing hero), `NoRecordsArt`,
-`NoMatchArt`, `AllReviewedArt`, `EmptyMonthArt`. Brand assets supplied later replace these
-defaults where they conflict.
+`NoMatchArt`, `AllReviewedArt`, `EmptyMonthArt`, and the small, bolder `FreeMonthArt` (the trial
+offer). Brand assets supplied later replace these defaults where they conflict.
 
 ### WhatsApp chats
 

@@ -190,9 +190,10 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
   },
 };
 
+// The title's yellow heart is drawn beside it (FreeMonthArt): an emoji of it vanishes on yellow.
 export const TRIAL_OFFER_WORDS = {
   en: {
-    title: "Unlock FinBoy Premium for FREE 💛",
+    title: "Unlock FinBoy Premium for FREE",
     lead: "Enjoy 30 days of full Premium access.",
     benefits: ["No subscription fee for 30 days", "Cancel anytime", "₹99/month after your trial"],
     start: "Start My Free Trial",
@@ -207,7 +208,7 @@ export const TRIAL_OFFER_WORDS = {
     refreshed: "The offer expired. Review the new payment date before continuing.",
   },
   hi: {
-    title: "FinBoy Premium मुफ़्त में पाएं 💛",
+    title: "FinBoy Premium मुफ़्त में पाएं",
     lead: "30 दिनों तक Premium की सभी सुविधाएँ पाएं।",
     benefits: ["30 दिनों तक कोई सदस्यता शुल्क नहीं", "कभी भी रद्द करें", "ट्रायल के बाद ₹99 प्रति माह"],
     start: "मेरा मुफ़्त ट्रायल शुरू करें",
@@ -222,7 +223,7 @@ export const TRIAL_OFFER_WORDS = {
     refreshed: "ऑफ़र की अवधि खत्म हो गई। जारी रखने से पहले नई भुगतान तारीख देखें।",
   },
   ml: {
-    title: "FinBoy Premium സൗജന്യമായി നേടൂ 💛",
+    title: "FinBoy Premium സൗജന്യമായി നേടൂ",
     lead: "30 ദിവസം എല്ലാ Premium സൗകര്യങ്ങളും ഉപയോഗിക്കൂ.",
     benefits: ["30 ദിവസം സബ്സ്ക്രിപ്ഷൻ ഫീസ് ഇല്ല", "എപ്പോൾ വേണമെങ്കിലും റദ്ദാക്കാം", "ട്രയലിന് ശേഷം മാസം ₹99"],
     start: "സൗജന്യ ട്രയൽ തുടങ്ങൂ",

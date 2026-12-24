@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { type FakeFinBoyApi, PLAN_NOW } from "./support/fake-api.ts";
-import { expect, test } from "./support/fixtures.ts";
+import { expect, intersects, test } from "./support/fixtures.ts";
 
 // Subscription round (docs/subscription-round/contract.md). Plans, payments and links are the
 // double's synthetic ones, on 25 Nov 2026; Razorpay's checkout page is intercepted and never reached.
@@ -404,6 +404,27 @@ test.describe("the WhatsApp signup trial", () => {
       await expect(page).toHaveURL(/\/pay\?payment=/);
     });
   }
+
+  test("looks like the rest of FinBoy, with the button in reach in WhatsApp's own browser", async ({ page, api }) => {
+    await interceptRazorpay(page, true);
+    api.receipt = "started";
+    // What WhatsApp's browser leaves of a phone's screen.
+    const width = page.viewportSize()?.width ?? 390;
+    if (width < 1000) await page.setViewportSize({ width, height: 655 });
+    await page.goto("/pay#en-link");
+    const start = page.getByRole("button", { name: "Start My Free Trial" });
+    await expect(page.getByRole("heading", { level: 1, name: "Unlock FinBoy Premium for FREE" })).toBeVisible();
+    await expect(page.locator("main.moment-page")).toHaveCSS("background-color", "rgb(254, 210, 52)");
+    await expect(page.getByRole("link", { name: "FinBoy home" })).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await start.click();
+    // The question comes into view, clear of the docked button.
+    const question = page.getByRole("status");
+    await expect(question).toBeInViewport({ ratio: 1 });
+    const [asked, docked] = [await question.boundingBox(), await start.boundingBox()];
+    if (!asked || !docked) throw new Error("nothing on the screen");
+    expect(intersects(asked, docked)).toBe(false);
+  });
 
   test("a refused payment is told as a code, never with the bank's words", async ({ page, api }) => {
     await interceptRazorpay(page, true, true);

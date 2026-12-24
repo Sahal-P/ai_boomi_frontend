@@ -152,6 +152,31 @@ export function AllReviewedArt({ className }: { className?: string }) {
   );
 }
 
+/** The free month: a calendar page with a heart on it, and the ₹ coin. Drawn small, so it is bolder. */
+export function FreeMonthArt({ className }: { className?: string }) {
+  return (
+    <Art viewBox="0 0 128 92" className={cn("text-ink", className)}>
+      {(dots) => (
+        <>
+          <rect x="22" y="15" width="70" height="68" rx="11" fill="#fff" />
+          <path d="M22 35V26a11 11 0 0 1 11-11H81a11 11 0 0 1 11 11V35Z" fill={SUNFLOWER} />
+          <path d="M41 8v13M73 8v13" strokeWidth={4} />
+          <path
+            transform="translate(40 42) scale(1.42)"
+            d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+            fill={SUNFLOWER}
+            strokeWidth={2.5 / 1.42}
+          />
+          <RupeeCoin x={98} y={68} r={19} dots={dots} />
+          <Sparkle x={10} y={28} r={7} />
+          <Sparkle x={112} y={24} r={9} />
+          <circle cx="10" cy="62" r="2" {...dot} />
+        </>
+      )}
+    </Art>
+  );
+}
+
 /** Nothing this month: an empty calendar page and the ₹ coin. */
 export function EmptyMonthArt({ className }: { className?: string }) {
   return (

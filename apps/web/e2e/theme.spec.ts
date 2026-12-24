@@ -255,6 +255,23 @@ test.describe("Premium on the Free plan", () => {
   });
 });
 
+test.describe("the WhatsApp trial", () => {
+  test.use({ scenario: { authRequired: true, signedIn: false, plan: "awaiting-trial" } });
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date(PLAN_NOW));
+  });
+
+  for (const language of ["en", "hi", "ml"]) {
+    test(`yellow moments keep contrast: /pay in ${language}`, async ({ page }) => {
+      await page.goto(`/pay#${language}-link`);
+      await settled(page);
+      await expect(page.locator("main.moment-page")).toBeVisible();
+      expect(await contrastFailures(page)).toEqual([]);
+      expect(await blurredLayersInView(page)).toBe(0);
+    });
+  }
+});
+
 test.describe("empty ledger", () => {
   test.use({ scenario: { authRequired: false, emptyLedger: true } });
   for (const path of ["/dashboard", "/transactions", "/review"]) {
