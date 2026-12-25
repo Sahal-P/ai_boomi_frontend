@@ -1,4 +1,4 @@
-"""FinBoy Premium. Only the signed Razorpay webhook bypasses Origin checks."""
+"""FinBoy Premium and the Home Fund. Only the signed Razorpay webhook bypasses Origin checks."""
 
 import logging
 import re
@@ -17,8 +17,17 @@ from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.core.languages import Language
 from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, Subscription
-from finboy.services.billing import checkout, contact, links, mandates, razorpay, setups, trial
-from finboy.services.billing.views import PlanView, plan_view
+from finboy.services.billing import (
+    checkout,
+    contact,
+    links,
+    mandates,
+    plans,
+    razorpay,
+    setups,
+    trial,
+)
+from finboy.services.billing.views import PlanView, fund_offer, plan_view
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["billing"])
@@ -26,6 +35,15 @@ router = APIRouter(tags=["billing"])
 
 class StartInput(BaseModel):
     provider: Literal["razorpay"]
+    # A Home Fund, paid monthly or yearly, needs the offer that showed its first payment date.
+    product: plans.Sold = "premium"
+    fund_offer: str | None = Field(default=None, max_length=512)
+
+    @model_validator(mode="after")
+    def _offer(self) -> StartInput:
+        if (self.product == "premium") != (self.fund_offer is None):
+            raise ValueError("fund_offer")
+        return self
 
 
 class LinkInput(BaseModel):
@@ -82,6 +100,7 @@ class ReceiptView(BaseModel):
     first_charge_at: datetime | None = None
     autopay: bool = False
     trial_started: bool = False
+    home_fund: bool = False
 
 
 class PaymentView(BaseModel):
@@ -108,6 +127,8 @@ class LinkView(BaseModel):
     # The household's number goes to Razorpay with Start, so the page says so first.
     can_prefill_whatsapp: bool = False
     trial_offer: trial.TrialOffer | None = None
+    # For the person who pays for a Home Fund, instead of Premium's trial or price.
+    fund_offer: trial.FundOffer | None = None
 
 
 def _settings(request: Request) -> Settings:
@@ -126,15 +147,24 @@ def _started(
     settings: Settings,
     user_id: UUID,
     via: Literal["web", "link"],
+    body: StartInput,
     trial_offer: str | None = None,
 ) -> CheckoutView:
     if settings.razorpay_key_id is None:
         raise AccessError("billing_unavailable")
-    enrollment = (
-        checkout.start(session, settings, user_id, via=via, trial_offer=trial_offer)
-        if trial_offer is not None
-        else checkout.start(session, settings, user_id, via=via)
-    )
+    if body.product != "premium":
+        enrollment = checkout.start_fund(
+            session,
+            settings,
+            user_id,
+            product=body.product,
+            offer=body.fund_offer or "",
+            via=via,
+        )
+    elif trial_offer is not None:
+        enrollment = checkout.start(session, settings, user_id, via=via, trial_offer=trial_offer)
+    else:
+        enrollment = checkout.start(session, settings, user_id, via=via)
     return CheckoutView(
         checkout_id=enrollment.id,
         key_id=settings.razorpay_key_id,
@@ -147,7 +177,15 @@ def _started(
 def start_checkout(
     body: StartInput, request: Request, session: DB, user_id: CurrentUser
 ) -> CheckoutView:
-    return _started(session, _settings(request), user_id, "web")
+    return _started(session, _settings(request), user_id, "web", body)
+
+
+@router.get("/billing/fund-offer")
+def signed_in_fund_offer(
+    request: Request, session: DB, user_id: CurrentUser
+) -> trial.FundOffer | None:
+    """The Home Fund's price for the signed-in person who pays for one; null for anyone else."""
+    return fund_offer(session, _settings(request), user_id)
 
 
 @router.post("/billing/link")
@@ -155,6 +193,7 @@ def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
     settings = _settings(request)
     holder = links.read(session, settings, body.token)
     plan = _plan(session, settings, holder.user_id)
+    fund = fund_offer(session, settings, holder.user_id)
     if plan.awaiting_trial:
         agent = request.headers.get("user-agent", "")
         setups.opened(session, holder.user_id, agent, datetime.now(UTC))
@@ -166,10 +205,11 @@ def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
             settings,
             holder.user_id,
             datetime.now(UTC),
-            checkout.open_enrollment(session, holder.user_id),
+            checkout.open_enrollment(session, holder.user_id, fund=False),
         )
         if plan.awaiting_trial and plan.can_pay
         else None,
+        fund_offer=fund,
         whatsapp_number=settings.whatsapp_public_number,
         can_prefill_whatsapp=contact.linked_whatsapp_number(session, settings, holder.user_id)
         is not None,
@@ -187,8 +227,8 @@ def link_checkout(body: LinkStartInput, request: Request, session: DB) -> Checko
         if body.prefill_whatsapp
         else None
     )
-    result = _started(session, settings, holder.user_id, "link", body.trial_offer)
-    if body.trial_offer is not None:
+    result = _started(session, settings, holder.user_id, "link", body, body.trial_offer)
+    if body.trial_offer is not None and body.product == "premium":
         setups.started(session, holder.user_id, datetime.now(UTC))
         session.commit()
     result.prefill_contact = phone
@@ -235,6 +275,7 @@ def _receipt(session: Session, enrollment: RazorpayEnrollment) -> ReceiptView:
         first_charge_at=enrollment.first_charge_at,
         autopay=state != "created" and state not in razorpay.TERMINAL,
         trial_started=enrollment.starts_trial and status == "scheduled",
+        home_fund=enrollment.product != "premium",
     )
 
 

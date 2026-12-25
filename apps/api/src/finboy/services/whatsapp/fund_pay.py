@@ -10,9 +10,9 @@ from datetime import UTC, datetime
 from types import ModuleType
 from typing import TYPE_CHECKING
 
-from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.services.billing import checkout, mandates
+from finboy.services.billing.plans import fund_on_sale as on_sale
 from finboy.services.funds import access
 from finboy.services.funds.members import Seat
 from finboy.services.whatsapp import premium
@@ -21,15 +21,6 @@ if TYPE_CHECKING:
     from finboy.services.whatsapp.pilot import Conversation
 
 logger = logging.getLogger(__name__)
-
-
-def on_sale(settings: Settings) -> bool:
-    return bool(
-        settings.billing_enabled
-        and settings.billing_checkout_enabled
-        and settings.razorpay_fund_plan_id
-        and settings.razorpay_fund_year_plan_id
-    )
 
 
 def _card(conversation: Conversation, seat: Seat, allowed: access.Access) -> tuple[str, str]:

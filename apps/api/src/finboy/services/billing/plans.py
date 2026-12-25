@@ -100,6 +100,12 @@ class Plan:
 INCLUDED = Plan("included")
 
 
+def covered_until(plan: Plan, now: datetime) -> datetime | None:
+    """The end of the free or paid time someone already has; no payment is taken before it."""
+    ends = [when for when in (plan.trial_ends_at, plan.paid_through) if when and when > now]
+    return max(ends, default=None)
+
+
 def add_month(moment: datetime) -> datetime:
     """The same IST date and time a calendar month later; 31 January becomes 28/29 February."""
     local = moment.astimezone(IST)
@@ -127,6 +133,16 @@ def effective_trial_end(
     if requires_setup and activated_until is None:
         return None
     return override or activated_until or trial_end(settings, joined)
+
+
+def fund_on_sale(settings: Settings) -> bool:
+    return bool(
+        settings.home_fund_enabled
+        and settings.billing_enabled
+        and settings.billing_checkout_enabled
+        and settings.razorpay_fund_plan_id
+        and settings.razorpay_fund_year_plan_id
+    )
 
 
 def included(settings: Settings, user_id: UUID, pilot: bool) -> bool:
@@ -215,8 +231,8 @@ def with_fund(
         return own
     if seat.role == "payer":
         return replace(own, pays_home=True)
-    if seat.payer_id is None:
-        return own
+    if seat.payer_id is None or own.renewal == "autopay":
+        return own  # not joined yet, or paying for their own Premium, which they can stop
     if seat.free or plan_for(session, settings, seat.payer_id, now).covers_fund:
         return Plan("included", at_home=True)
     return replace(own, at_home=True)

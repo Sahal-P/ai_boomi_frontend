@@ -5,6 +5,7 @@ python -m finboy.services.billing.cli status <household-uuid>
 python -m finboy.services.billing.cli grant <household-uuid> --days 30
 python -m finboy.services.billing.cli trial-end <household-uuid> --end-now
 python -m finboy.services.billing.cli check-provider
+python -m finboy.services.billing.cli fund-plans --create
 python -m finboy.services.billing.cli link <household-uuid> --language hi
 
 Locally, prefix each with `uv run --package finboy-api`.
@@ -68,16 +69,25 @@ def main(argv: list[str] | None = None) -> int:
     when = trial.add_mutually_exclusive_group(required=True)
     when.add_argument("--end-now", action="store_true")
     when.add_argument("--restore", action="store_true")
-    commands.add_parser("check-provider", help="verify the configured monthly plan")
+    commands.add_parser("check-provider", help="verify every configured plan")
+    fund = commands.add_parser(
+        "fund-plans", help="the Home Fund's two Razorpay plans: check them, or make missing ones"
+    )
+    fund.add_argument(
+        "--create", action="store_true", help="make each plan that isn't set; prints its ID"
+    )
     pay = commands.add_parser("link", help="print a household's 7-day pay link, to send privately")
     pay.add_argument("household", type=UUID)
     pay.add_argument("--language", choices=["en", "hi", "ml"], default="en")
     args = parser.parse_args(argv)
 
     settings = Settings()
-    if args.command in {"run", "check-provider"} and not settings.razorpay_configured:
+    provider = {"run", "check-provider", "fund-plans"}
+    if args.command in provider and not settings.razorpay_configured:
         return 2
-    if args.command not in {"run", "check-provider"} and not settings.billing_enabled:
+    if args.command == "fund-plans":
+        return fund_plans(settings, create=args.create)
+    if args.command not in provider and not settings.billing_enabled:
         print("Billing is off (BILLING_ENABLED=false); nothing to do.")
         return 0
     engine = build_engine(settings)
@@ -139,9 +149,47 @@ def main(argv: list[str] | None = None) -> int:
                     print("Configured Razorpay plan could not be verified.", file=sys.stderr)
                     return 2
                 print("Razorpay monthly INR plan verified.")
+                if settings.razorpay_fund_plan_id or settings.razorpay_fund_year_plan_id:
+                    return fund_plans(settings, create=False)
     finally:
         engine.dispose()
     return 0
+
+
+def fund_plans(settings: Settings, *, create: bool) -> int:
+    """Checks both Home Fund plans against the price FinBoy shows. With `create`, makes the ones
+    that aren't set and prints the settings lines to add. Plan IDs aren't secrets."""
+    failed = 0
+    with razorpay.Client(settings) as client:
+        for product, name, setting, current in (
+            (
+                "fund_month",
+                "FinBoy Home Fund, monthly",
+                "RAZORPAY_FUND_PLAN_ID",
+                settings.razorpay_fund_plan_id,
+            ),
+            (
+                "fund_year",
+                "FinBoy Home Fund, yearly",
+                "RAZORPAY_FUND_YEAR_PLAN_ID",
+                settings.razorpay_fund_year_plan_id,
+            ),
+        ):
+            sold = plans.PRODUCTS[product]
+            try:
+                if current:
+                    client.require_plan(current, sold.price_minor, sold.period)
+                    print(f"{setting} is right: ₹{sold.price_minor // 100:,} {sold.period}.")
+                elif create:
+                    made = client.create_plan(name, sold.price_minor, sold.period)
+                    print(f"{setting}={made}")
+                else:
+                    print(f"{setting} isn't set. Add --create to make it.", file=sys.stderr)
+                    failed += 1
+            except razorpay.Unavailable:
+                print(f"{setting} could not be verified.", file=sys.stderr)
+                failed += 1
+    return 2 if failed else 0
 
 
 def _day(value: object) -> str | None:

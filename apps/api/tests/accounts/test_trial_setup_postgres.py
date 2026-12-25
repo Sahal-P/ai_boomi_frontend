@@ -43,10 +43,12 @@ class Razorpay:
     def __exit__(self, *_) -> None:
         pass
 
-    def require_plan(self, _plan: str, _amount: int) -> None:
+    def require_plan(self, _plan: str, _amount: int, _period: str) -> None:
         pass
 
-    def create(self, _plan: str, start: int, expires: int) -> razorpay.SubscriptionState:
+    def create(
+        self, _plan: str, start: int, expires: int, _cycles: int
+    ) -> razorpay.SubscriptionState:
         Razorpay.start, Razorpay.expires = start, expires
         return self.subscription("sub_SyntheticTrial1")
 

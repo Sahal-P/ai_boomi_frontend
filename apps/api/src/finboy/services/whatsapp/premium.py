@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST
 from finboy.core.config import Settings
-from finboy.db.models.billing import BillingProfile
+from finboy.db.models.billing import BillingProfile, RazorpayEnrollment
 from finboy.db.models.core import User
 from finboy.db.models.ledger import EmailSource, SourceEvent, Transaction
 from finboy.services.billing import checkout, links, plans, setups
@@ -187,9 +187,15 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
             words.AUTOPAY_DIARY_PAUSED if plan.paid_through else words.AUTOPAY_TRIAL_ENDED
         ) + "\n\n"
 
+    if plan.at_home:
+        from finboy.services.whatsapp import fund
+
+        return conversation.done(conversation.send(fund.words(conversation).FREE_FOR_YOU))
     if not conversation.self_serve or plan.state == "included":
         return conversation.done(conversation.send(words.AUTOPAY_INCLUDED))
     enrollment = checkout.open_enrollment(session, user_id)
+    if enrollment and enrollment.status != "created" and enrollment.product != "premium":
+        return _fund_plan(conversation, plan, enrollment)
     if enrollment and enrollment.status != "created":
         if enrollment.status in {"pending", "halted", "paused"}:
             return conversation.done(conversation.send(prefix + words.AUTOPAY_ATTENTION))
@@ -199,8 +205,6 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
             date = plan.next_charge_on.strftime("%d/%m/%Y")
             return conversation.done(conversation.send(words.AUTOPAY_SET.format(date=date)))
         return conversation.done(conversation.send(words.AUTOPAY_ON))
-    if plan.at_home:
-        return conversation.done(conversation.send(words.AUTOPAY_INCLUDED))
     if plan.pays_home and (card := _fund_card(conversation)) is not None:
         return card
     if not can_offer(conversation) or not plan.can_pay(now):
@@ -227,6 +231,20 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         setups.card_sent(session, user_id, now)
         session.commit()
     return conversation.done(sent)
+
+
+def _fund_plan(
+    conversation: Conversation, plan: plans.Plan, enrollment: RazorpayEnrollment
+) -> str | None:
+    """ "premium" from someone whose Home Fund AutoPay is on: what it covers, the next payment."""
+    from finboy.services.whatsapp import fund
+
+    fw = fund.words(conversation)
+    if enrollment.status in {"pending", "halted", "paused"}:
+        return conversation.done(conversation.send(fw.PLAN_ATTENTION))
+    day = plan.next_charge_on.strftime("%d/%m/%Y") if plan.next_charge_on else None
+    price = plans.PRODUCTS[enrollment.product].price_minor
+    return conversation.done(conversation.send(fw.plan_on(price, day)))
 
 
 def _fund_card(conversation: Conversation) -> str | None:
@@ -343,6 +361,8 @@ def nudge(conversation: Conversation) -> None:
     if plan.state == "free" and (plan.trial_requires_setup or diary_gate_enabled(conversation)):
         return
     due = stage(plan, now)
+    if plan.product == "home_fund" and due != "renewal_failed":
+        return  # the free month was the fund's; the start card says what follows
     profile = session.get(BillingProfile, user_id)
     if due is None or (profile is not None and profile.last_nudge == due):
         session.rollback()
@@ -354,6 +374,10 @@ def nudge(conversation: Conversation) -> None:
         "trial_over": words.TRIAL_OVER.format(link=link),
         "renewal_failed": words.RENEWAL_FAILED.format(link=link),
     }[due]
+    if plan.product == "home_fund":
+        from finboy.services.whatsapp import fund
+
+        text = fund.words(conversation).payment_failed(link)
     session.commit()
     sent = conversation.reply(
         session,

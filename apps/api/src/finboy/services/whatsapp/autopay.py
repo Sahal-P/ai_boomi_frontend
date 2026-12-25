@@ -32,11 +32,17 @@ def is_on(session: Session, user_id: UUID) -> bool:
 
 def _question(conversation: Conversation) -> str:
     """ "Stop AutoPay?" with the day Premium lasts to, when there is one."""
+    from finboy.services.whatsapp import fund
+
     words = conversation.words
     now = datetime.now(UTC)
     plan = plans.plan_for(
         conversation.session, conversation.settings, conversation.binding.user_id, now
     )
+    if plan.product == "home_fund" and plan.renewal == "autopay":
+        ends = plans.covered_until(plan, now)
+        day = words.date_label(ends.astimezone(IST).date()) if ends is not None else None
+        return fund.words(conversation).stop_autopay_ask(day)
     if plan.state == "trial" and plan.trial_ends_at is not None:
         until = plan.trial_ends_at.astimezone(IST).date()
         return words.AUTOPAY_STOP_TRIAL.format(date=words.date_label(until))

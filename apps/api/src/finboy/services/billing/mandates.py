@@ -50,17 +50,9 @@ def stop_fund(session: Session, settings: Settings, user_id: UUID) -> bool:
 
 
 def _cancel(session: Session, settings: Settings, enrollment: RazorpayEnrollment) -> None:
-    now = datetime.now(UTC)
     try:
         with razorpay.Client(settings) as client:
-            snapshot = client.subscription(enrollment.subscription_id)
-            if snapshot.status not in razorpay.TERMINAL:
-                snapshot = client.cancel(enrollment.subscription_id)
-            if snapshot.status not in razorpay.TERMINAL:
-                raise razorpay.Unavailable
-            checkout.reconcile(
-                session, client, enrollment, now, cancelled=snapshot, settings=settings
-            )
+            checkout.cancel(session, client, enrollment, datetime.now(UTC), settings=settings)
     except razorpay.Unavailable:
         session.rollback()
         raise AccessError("billing_unavailable") from None

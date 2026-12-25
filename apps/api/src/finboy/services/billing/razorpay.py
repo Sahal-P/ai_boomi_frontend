@@ -112,22 +112,32 @@ class Client:
         except httpx.HTTPError, ValidationError:
             raise Unavailable from None
 
-    def require_plan(self, plan_id: str, amount: int) -> None:
+    def require_plan(self, plan_id: str, amount: int, period: str = "monthly") -> None:
         plan = self.request(Plan, "GET", f"plans/{plan_id}")
         if (plan.id, plan.period, plan.interval, plan.item.amount, plan.item.currency) != (
             plan_id,
-            "monthly",
+            period,
             1,
             amount,
             "INR",
         ):
             raise Unavailable
 
-    def create(self, plan_id: str, start: int | None, expires: int) -> SubscriptionState:
+    def create_plan(self, name: str, amount: int, period: str) -> str:
+        """A new plan at Razorpay; plans can't be changed or removed there. Returns its ID."""
+        item = {"name": name, "amount": amount, "currency": "INR"}
+        body = {"period": period, "interval": 1, "item": item}
+        plan = self.request(Plan, "POST", "plans", json=body)
+        self.require_plan(plan.id, amount, period)
+        return plan.id
+
+    def create(
+        self, plan_id: str, start: int | None, expires: int, cycles: int = 60
+    ) -> SubscriptionState:
         body = {
             "plan_id": plan_id,
             "quantity": 1,
-            "total_count": 60,
+            "total_count": cycles,
             "expire_by": expires,
             "customer_notify": True,
         }

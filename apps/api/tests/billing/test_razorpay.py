@@ -6,7 +6,7 @@ import httpx
 import pytest
 from finboy.core.access import password_hash
 from finboy.main import create_app
-from finboy.services.billing import razorpay
+from finboy.services.billing import cli, razorpay
 from pydantic import ValidationError
 
 from .support import ACCOUNT, ENCRYPTION_KEY, PLAN, WEBHOOK, billing_settings
@@ -54,6 +54,51 @@ def test_plan_and_subscription_http_contract(billing):
         with pytest.raises(razorpay.Unavailable):
             gateway.require_plan(PLAN, 1)
         assert gateway.create(PLAN, 110, 100).status == "created"
+
+
+def test_the_home_fund_plans_are_made_once_and_checked(monkeypatch, capsys):
+    """`cli fund-plans`: makes the two plans, prints their settings lines, and from then on
+    refuses a plan whose price or period isn't what FinBoy shows."""
+    made: dict[str, dict] = {}
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            body = json.loads(request.content)
+            plan = {**body, "id": f"plan_made{len(made)}"}
+            made[plan["id"]] = plan
+            return httpx.Response(200, json=plan)
+        plan = made.get(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, json=plan) if plan else httpx.Response(400, json={})
+
+    opened = razorpay.Client.__init__
+
+    def faked(self, settings):
+        opened(self, settings)
+        self.http.close()
+        self.http = httpx.Client(
+            base_url="https://api.razorpay.com/v1/", transport=httpx.MockTransport(respond)
+        )
+
+    monkeypatch.setattr(razorpay.Client, "__init__", faked)
+    assert cli.fund_plans(billing_settings(), create=False) == 2 and not made
+    assert cli.fund_plans(billing_settings(), create=True) == 0
+    printed = capsys.readouterr().out.split()
+    assert printed == [
+        "RAZORPAY_FUND_PLAN_ID=plan_made0",
+        "RAZORPAY_FUND_YEAR_PLAN_ID=plan_made1",
+    ]
+    assert [(p["period"], p["interval"], p["item"]["amount"]) for p in made.values()] == [
+        ("monthly", 1, 29_900),
+        ("yearly", 1, 299_900),
+    ]
+    right = billing_settings(
+        razorpay_fund_plan_id="plan_made0", razorpay_fund_year_plan_id="plan_made1"
+    )
+    assert cli.fund_plans(right, create=True) == 0 and len(made) == 2
+    swapped = billing_settings(
+        razorpay_fund_plan_id="plan_made1", razorpay_fund_year_plan_id="plan_made0"
+    )
+    assert cli.fund_plans(swapped, create=False) == 2
 
 
 @pytest.mark.anyio

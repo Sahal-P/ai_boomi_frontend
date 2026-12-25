@@ -265,6 +265,7 @@ NOTHING_TO_HIDE = (
 CASH = "🏧 Taking out cash isn't spending, so I saved nothing. Tell me when you spend it."
 CASH_SPEECH = "Taking out cash isn't spending. Tell me when you spend it."
 # While the payer's plan doesn't cover the home. No reason and no price.
+FREE_FOR_YOU = "🏠 FinBoy is free for you. Just send what you spend, like *fish 500*."
 TYPE_VOICE = "🎙️ Please type it for now, like *milk 200*."
 TYPE_PHOTO = "📷 Please type it for now, like *medicine 450*."
 TYPE_FILE = "📄 I can't read files here for now. Please type what you spend, like *milk 200*."
@@ -408,6 +409,29 @@ RESTART_CARD = (
     "₹299 a month or ₹2,999 a year. Cancel anytime. Your family never pays."
 )
 RESTART_BUTTON = "Continue Home Fund"
+
+
+def plan_on(price: int, day: str | None) -> str:
+    text = "🏠 Your Home Fund is on, with Premium for you and your family."
+    return text + (f" Next payment: {money(price)} on {day}." if day else "")
+
+
+PLAN_ATTENTION = (
+    "⚠️ There's a problem with your Home Fund payment. Open Plan on finboy.io to fix it."
+)
+
+
+def payment_failed(link: str) -> str:
+    return (
+        f"⚠️ Your Home Fund payment didn't go through. Open this to keep seeing what's left:\n{link}"
+    )
+
+
+def stop_autopay_ask(day: str | None) -> str:
+    text = "Stop the Home Fund's AutoPay? Nothing more will be charged"
+    return text + (f", and you'll see the fund until {day}." if day else ".")
+
+
 AUTOPAY_STOPS = "\nIts AutoPay stops too, so nothing more is charged."
 AUTOPAY_OFF = "\nIts AutoPay is off. Nothing more will be charged."
 AUTOPAY_STOPPING = "\nI'm turning its AutoPay off. If that fails, I'll keep trying."

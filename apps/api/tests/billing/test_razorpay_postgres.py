@@ -36,10 +36,11 @@ class Gateway:
     def __exit__(self, *_):
         pass
 
-    def require_plan(self, plan, amount):
-        assert plan == PLAN and amount == 9900
+    def require_plan(self, plan, amount, period):
+        assert (plan, amount, period) == (PLAN, 9900, "monthly")
 
-    def create(self, _plan, start, expires):
+    def create(self, _plan, start, expires, cycles):
+        assert cycles == 60
         assert start is None or expires <= start
         Gateway.created += 1
         Gateway.start, Gateway.expires = start, expires
