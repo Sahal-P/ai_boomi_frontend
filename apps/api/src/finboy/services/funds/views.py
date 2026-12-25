@@ -5,7 +5,8 @@ here, so what the payer may see is decided once:
 
 - added, spent and left: always;
 - totals by category: unless the home turned them off;
-- single entries: only when the home shares them;
+- single entries: only when the home shares them. Until then the payer's totals cover whole
+  months, whatever they ask for: one day's total is often one purchase;
 - private entries, messages, voice notes and photos: never. A private entry doesn't point to the
   fund, so no query here can reach it.
 
@@ -13,6 +14,7 @@ While the payer's side is paused the payer sees only the money they added themse
 sees its own fund in full and nothing about paying: its view has no plan at all.
 """
 
+import calendar
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
@@ -138,6 +140,8 @@ def look(
     spec, today = spec or PeriodSpec(), today or today_ist()
     invites = members.open_invites(session, seat.fund.id) if seat.other is None else []
     home = seat.home
+    if seat.role == "payer" and not (home and home.shares_entries):
+        spec = _whole_months(spec, today)
     view = FundView(
         role=seat.role,
         joined=seat.other is not None,
@@ -160,6 +164,13 @@ def look(
             return view
     _figures(session, seat, view, spec, today)
     return view
+
+
+def _whole_months(spec: PeriodSpec, today: date) -> PeriodSpec:
+    """The months a period touches, from their first day to their last."""
+    start, end = period_dates(spec, today)
+    last = calendar.monthrange(end.year, end.month)[1]
+    return PeriodSpec(kind="range", start_date=start.replace(day=1), end_date=end.replace(day=last))
 
 
 def _figures(session: Session, seat: Seat, view: FundView, spec: PeriodSpec, today: date) -> None:

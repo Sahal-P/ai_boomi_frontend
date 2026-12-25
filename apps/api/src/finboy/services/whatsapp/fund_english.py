@@ -134,7 +134,7 @@ def status(
         lines.append(f"⚠️ {money(-left)} more spent than was sent")
         speech = f"{spoken_money(-left, 'en')} more was spent than was sent."
     else:
-        lasts = f" · about {_days(days)}" if days is not None else ""
+        lasts = f" · {lasts_value(days)}" if days is not None else ""
         lines.append(f"{'⚠️ Running low: ' if low else '🏠 Left: '}{money(left)}{lasts}")
         speech = f"{spoken_money(left, 'en')} is left in the Home Fund."
     if top:
@@ -258,7 +258,9 @@ def left_value(left: int) -> str:
 
 
 def lasts_value(days: int | None) -> str:
-    return f"about {_days(days)}" if days is not None else "not known yet"
+    if days is None:
+        return "not known yet"
+    return f"about {_days(days)}" if days else "less than a day"
 
 
 def low_message(left: int, days: int | None) -> str:
@@ -387,9 +389,13 @@ def left_fund(name: str | None) -> str:
 def ended(day: date, by: str) -> str:
     """Said once when the other person, or FinBoy's support, ended it."""
     if by == "admin":
-        return f"🏠 The Home Fund was closed on {date_label(day)}. To start again, tap below."
+        return f"🏠 The Home Fund was closed on {date_label(day)}."
     who = "Your family left" if by == "home" else "The person who sends money closed"
-    return f"🏠 {who} the Home Fund on {date_label(day)}. To start again, tap below."
+    return f"🏠 {who} the Home Fund on {date_label(day)}."
+
+
+AGAIN_BELOW = "To start again, tap below."
+AGAIN = "To start again, send *home fund*."
 
 
 # --- Mentioned once ----------------------------------------------------------------------------

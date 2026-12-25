@@ -11,7 +11,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 from finboy.core.errors import AccessError
-from finboy.services.billing import checkout, mandates
+from finboy.services.billing import checkout, mandates, plans
 from finboy.services.billing.plans import fund_on_sale as on_sale
 from finboy.services.funds import access
 from finboy.services.funds.members import Seat
@@ -98,6 +98,14 @@ def autopay_stops(conversation: Conversation, fw: ModuleType) -> str:
         conversation.session, conversation.binding.user_id, fund=True
     )
     return fw.AUTOPAY_STOPS if open_now is not None and open_now.status != "created" else ""
+
+
+def autopay_after(conversation: Conversation, fw: ModuleType) -> str:
+    """What became of the AutoPay of a fund someone else ended, for the payer who had set it up."""
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    if plan.product != "home_fund" or plan.renewal is None:
+        return ""
+    return fw.AUTOPAY_STOPPING if autopay_stops(conversation, fw) else fw.AUTOPAY_OFF
 
 
 def stop_paying(conversation: Conversation, seat: Seat, fw: ModuleType) -> str:

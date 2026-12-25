@@ -113,6 +113,8 @@ class FundMember(Base):
     shares_entries: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When this person was told, once, that someone else ended the fund.
+    ended_told_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class FundInvite(Base):

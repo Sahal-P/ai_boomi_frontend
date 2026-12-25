@@ -1,7 +1,8 @@
 """What the payer can and can't see (docs/home-fund-round/contract.md): the chat, the page, the
 file and Ask all read `views.look`, so these tests hold for all of them."""
 
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from finboy.core.clock import today_ist
@@ -133,7 +134,8 @@ def test_the_payers_side_pauses_after_five_entries_and_the_home_never_knows(worl
     assert [item.amount_minor for item in paused.topups] == [500_000], "only what they added"
     ours = look(world, home, settings)
     assert ours.balance.left_minor == 510_000 and ours.plan is None and ours.messages is None
-    text = ours.model_dump_json()
+    # Without the random IDs, where any three digits can turn up.
+    text = re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", ours.model_dump_json())
     assert not any(word in text for word in ("trial", 'paused":true', "preview", "299"))
 
 
@@ -198,3 +200,28 @@ def test_the_payer_cannot_change_the_homes_entries(world):
         stranger = members.start(session, other, "payer", "chat")
         assert topups.get(session, stranger.fund.id, added.topup.id) is None
         session.rollback()
+
+
+def test_the_payer_gets_whole_months_until_the_home_shares_entries(world):
+    """One day's total is often one purchase, so no period may be shorter than its month."""
+    payer, home = world.person("Arjun"), world.person("Amma")
+    fund = world.fund(payer, home)
+    add(world, payer, 10_000)
+    today = date(2026, 12, 20)
+    world.spend(home, 850, fund=fund, day=date(2026, 12, 3))
+    world.spend(home, 400, fund=fund, day=date(2026, 12, 9))
+    one_day = PeriodSpec(kind="range", start_date=date(2026, 12, 3), end_date=date(2026, 12, 3))
+    settings = paying(world)
+
+    def spent(person):
+        with world.pg() as session:
+            seat = members.seat(session, person)
+            during = views.look(session, settings, seat, one_day, today=today).period
+            return during.start, during.end, during.spent_minor
+
+    month = (date(2026, 12, 1), date(2026, 12, 31), 1_250_00)
+    day = (date(2026, 12, 3), date(2026, 12, 3), 850_00)
+    assert spent(payer) == month
+    assert spent(home) == day, "it is their own"
+    share(world, home, shares_entries=True)
+    assert spent(payer) == day

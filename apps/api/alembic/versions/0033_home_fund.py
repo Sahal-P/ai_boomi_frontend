@@ -112,6 +112,7 @@ def upgrade() -> None:
         flag("shares_entries", "false"),
         now("joined_at"),
         moment("left_at"),
+        moment("ended_told_at"),
         sa.CheckConstraint("role IN ('payer','home')", name=op.f("ck_fund_members_role")),
         sa.CheckConstraint("length(name) BETWEEN 1 AND 24", name=op.f("ck_fund_members_name")),
         belongs("fund_members", "fund_id", "funds", "CASCADE"),

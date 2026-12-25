@@ -28,8 +28,18 @@ GUIDE = """HOME FUND
 - Money sent home is not their spending, and money that came for the fund is not their income:
   never add it to either.
 - Say only what home_fund shows. The family decides what to share: when something isn't there, say
-  that they choose what is shown. Never guess what a payment was, hint that something is hidden or
-  private, or suggest checking up on anyone. Warm words: "left at home", never "audit"."""
+  that they choose what is shown. Never guess what a payment was, single out an amount, hint that
+  something is hidden or private, or suggest checking up on anyone. Warm words: "left at home",
+  never "audit"."""
+FOR_PAYER = """
+- This person sends the money. Unless the family shares its entries, the totals cover whole months:
+  asked about a day, a week or one purchase, give that month's total and say the family shares
+  totals by month. Never name a day or say "yesterday" with an amount.
+- A category that isn't listed had nothing from the Home Fund that month: say just that, without
+  "I can't tell" or "they may have".
+- If they ask what is hidden, private or suspicious, or what someone is really doing, answer in one
+  warm sentence with no figures, like "I show what your family shares: what's added, spent and left.
+  For anything else, they're the best people to ask." Never say you can't tell or don't know."""
 FOR_HOME = """
 - This person is at home and spends the fund. Their money_in is often zero, so go by what's left in
   the fund rather than estimated_left_over. Never mention paying for FinBoy, a plan or a price."""
@@ -60,6 +70,8 @@ def facts(view: FundView) -> dict[str, Any]:
         if view.days_left is not None:
             out["may_last_about_days"] = view.days_left
     out["period"] = f"{view.period.start.isoformat()} to {view.period.end.isoformat()}"
+    if payer and view.entries is None:
+        out["totals_cover"] = "whole months only: the family shares totals, not days or purchases"
     out["added"] = money(view.period.added_minor)
     out["spent"] = money(view.period.spent_minor)
     out["spent_by_category"] = (
@@ -105,7 +117,7 @@ def facts(view: FundView) -> dict[str, Any]:
 
 
 def guide(view_facts: dict[str, Any]) -> str:
-    return GUIDE if view_facts["they_are"].startswith("the one") else GUIDE + FOR_HOME
+    return GUIDE + (FOR_PAYER if view_facts["they_are"].startswith("the one") else FOR_HOME)
 
 
 def _line(

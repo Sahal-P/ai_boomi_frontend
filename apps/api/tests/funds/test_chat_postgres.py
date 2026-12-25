@@ -470,6 +470,52 @@ def test_leaving_works_from_the_next_message(chat, who):
         assert len(session.scalars(select(Transaction).where(mine)).all()) == 2
 
 
+def test_this_month_is_the_funds_for_a_payer_without_a_diary(chat):
+    payer, home = together(chat, language="en")
+    payer.say("sent 10000 home")
+    home.say("fish 400")
+    (month,) = payer.say("this month")
+    assert "Spent this month: ₹400" in month["text"] and "chai 20" not in month["text"]
+    payer.say("lunch 25")
+    (own,) = payer.say("this month")
+    assert "₹25" in own["text"] and own["text"].endswith("🏠 Home Fund: ₹9,600 left")
+
+
+@pytest.mark.parametrize("by", ["payer", "home", "admin"])
+def test_whoever_did_not_end_it_is_told_once(chat, by):
+    payer, home = together(chat, language="en")
+    payer.say("sent 10000 home")
+    home.say("fish 400")
+    with chat.pg() as session:
+        members.close(session, members.seat(session, home.household()).fund.id, by)
+        session.commit()
+    line = {
+        "payer": "🏠 The person who sends money closed the Home Fund on",
+        "home": "🏠 Your family left the Home Fund on",
+        "admin": "🏠 The Home Fund was closed on",
+    }[by]
+    for person, role in ((home, "home"), (payer, "payer")):
+        if by == role:
+            assert "Home Fund" not in text_of(person.say("rice 100")), "they ended it themselves"
+            continue
+        first = person.say("rice 100")
+        assert first[0]["text"].startswith("✅ Saved: ₹100 paid")
+        assert first[-1]["text"].startswith(line)
+        assert first[-1]["text"].endswith("To start again, send *home fund*.")
+        assert "Home Fund" not in text_of(person.say("tea 20")), "once is enough"
+
+
+def test_how_much_is_left_says_that_it_ended(chat):
+    payer, home = together(chat, language="en")
+    payer.say("sent 10000 home")
+    (ask,) = home.say("leave home fund")
+    home.tap([ask], "fundclose")
+    (told,) = payer.say("how much is left?")
+    assert told["text"].startswith("🏠 Your family left the Home Fund on")
+    assert "I send money" in titles(told)
+    assert "Home Fund" not in text_of(payer.say("how much is left?")), "then their own diary"
+
+
 def test_the_joined_notice_uses_the_template_outside_the_window(chat):
     payer = phone(chat, ABROAD, whatsapp_fund_joined_template="finboy_fund_joined")
     home = phone(chat, HOME, whatsapp_fund_joined_template="finboy_fund_joined")

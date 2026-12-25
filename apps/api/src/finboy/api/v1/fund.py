@@ -32,8 +32,6 @@ from finboy.services.money.models import PeriodQuery
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/fund", tags=["home fund"], route_class=MoneyRoute)
 DB = Annotated[Session, Depends(get_session)]
-# How long the page says that the other person ended the fund.
-ENDED_SHOWN = timedelta(days=30)
 
 
 def _settings(request: Request) -> Settings:
@@ -176,7 +174,7 @@ def _page(
     if seat is not None:
         spec = query.to_period() if query else None
         return FundPage(fund=views.look(session, settings, seat, spec), can_invite=ready)
-    closed = members.last_closed(session, user_id, ENDED_SHOWN)
+    closed = members.last_closed(session, user_id)
     ended = (
         Ended(
             on=closed.closed_at.astimezone(IST).date(),

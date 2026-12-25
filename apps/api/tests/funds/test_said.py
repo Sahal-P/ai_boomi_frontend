@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 from finboy.services.funds import said
+from finboy.services.whatsapp import fund_english, fund_hindi, fund_malayalam
 
 TODAY = date(2026, 12, 25)
 UAE, INDIA = "971500000001", "919000000001"
@@ -131,10 +132,31 @@ def test_a_date_and_a_missing_amount():
         "arjun 46000 ayachu",
         "अर्जुन ने 46000 भेजे",
         "अर्जुन से 46000 मिले",
+        "അർജുനിൽ നിന്ന് 46000 കിട്ടി",
     ],
 )
 def test_money_the_home_got_from_the_payer(text):
     assert home(text).amount_minor == 4_600_000
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "അർജുൻ 46000 അയച്ചു",
+        "അർജുൻ 46000 അയച്ചു തന്നു",
+        "അർജുനിൽ നിന്ന് 46000 കിട്ടി",
+        "അർജുന്റെ കയ്യിൽ നിന്ന് 46000 കിട്ടി",
+        "അർജുൻ ഇന്ന് 46000 ഇട്ടു",
+        "अर्जुन से 46000 मिले",
+        "अर्जुन ने आज 46000 भेजे हैं",
+        "arjun ayachu 46000",
+    ],
+)
+def test_a_name_typed_in_english_is_heard_in_any_script(text):
+    """The person abroad typed "Arjun"; a Malayalam voice note never has English letters."""
+    assert home(text, names=("Arjun",)).amount_minor == 4_600_000
+    for someone_else in ("Suresh", "Rajan", "Arun"):
+        assert home(text, names=(someone_else,)) is None
 
 
 @pytest.mark.parametrize(
@@ -301,3 +323,29 @@ def test_every_button_the_fund_sends_has_an_answer():
         if item.startswith("fund") or item in {"private", "usefund"}
     }
     assert known <= choices, known - choices
+
+
+def test_an_ending_after_a_hyphen_as_a_voice_service_writes_it():
+    assert said.asks_left("Home Fund-ൽ എത്ര ബാക്കിയുണ്ട്?")
+    assert payer("Home Fund-ലേക്ക് 46000 അയച്ചു").amount_minor == 4_600_000
+    assert payer("Amma-ക്ക് 46000 അയച്ചു").amount_minor == 4_600_000
+    assert home("Arjun-ന്റെ കയ്യിൽ നിന്ന് 46000 കിട്ടി").amount_minor == 4_600_000
+    assert home("Arjun-ന് 500 അയച്ചു") is None, "that went to Arjun"
+    assert said.cash_out("ATM-ൽ നിന്ന് 10000 എടുത്തു", TODAY)
+
+
+@pytest.mark.parametrize(
+    "words,nothing,one",
+    [
+        (fund_english, "less than a day", "about 1 day"),
+        (fund_hindi, "एक दिन से भी कम", "करीब 1 दिन"),
+        (fund_malayalam, "ഒരു ദിവസത്തിൽ താഴെ", "ഏകദേശം 1 ദിവസം"),
+    ],
+)
+def test_a_fund_that_is_nearly_empty_never_lasts_0_days(words, nothing, one):
+    assert words.low_message(4_690_00, 0).endswith(nothing)
+    assert words.low_message(4_690_00, 1).endswith(one)
+    status, _ = words.status(
+        added=1, spent=1, left=4_690_00, known=True, days=0, low=True, top=None
+    )
+    assert status.endswith(nothing) and " 0 " not in status

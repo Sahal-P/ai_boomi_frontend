@@ -314,6 +314,7 @@ def test_below_zero_and_how_long_it_lasts(chat):  # noqa: F811
 
 def test_logs_say_the_kind_and_the_outcome_only(chat, caplog):  # noqa: F811
     payer, _, friday = low_fund(chat)
+    caplog.clear()  # after other tests, INFO may already be on while the two people join
     with caplog.at_level("INFO"):
         run(chat, payer, friday)
     lines = [record for record in caplog.records if record.getMessage() == "whatsapp.fund"]

@@ -4,6 +4,7 @@ no model at all. Nothing private can reach the payer's side (docs/home-fund-roun
 import json
 
 import pytest
+from finboy.core.clock import today_ist
 from finboy.core.config import Settings
 from finboy.services.advisor import service, snapshot, tools
 from finboy.services.funds import members
@@ -39,8 +40,6 @@ def told(world, user) -> str:
     """Everything the model starts with and can fetch about this person's money."""
     with world.pg() as session:
         box = tools.EngineToolbox(session, user, settings=advising(world))
-        from finboy.core.clock import today_ist
-
         snap, _version, _waiting = snapshot.build(box, today_ist())
         ctx = tools.Context(today=today_ist(), fund="home_fund" in snap)
         whole = {"year": None, "month": None, "start_date": None, "end_date": None, "days": None}
@@ -74,6 +73,24 @@ def test_the_payer_never_learns_a_private_entry_from_ask(world):
         assert hidden not in seen
     ours = told(world, home)
     assert "₹9,600" in ours and "Secret Clinic" in ours, "it is their own record"
+
+
+def test_the_payer_cannot_ask_for_a_single_day(world):
+    payer, home = world.person("Arjun"), world.person("Amma")
+    fund = world.fund(payer, home)
+    add(world, payer, 10_000)
+    today = today_ist()
+    world.spend(home, 850, fund=fund)
+    world.spend(home, 400, fund=fund, day=today.replace(day=1 if today.day > 1 else 2))
+    one = {"kind": "range", "year": None, "month": None, "months": None, "days": None}
+    one |= {"start_date": today.isoformat(), "end_date": today.isoformat()}
+    with world.pg() as session:
+        box = tools.EngineToolbox(session, payer, settings=advising(world))
+        ctx = tools.Context(today=today, fund=True)
+        found = tools.run(box, "home_fund", json.dumps({"period": one}), ctx, advising(world))
+    answer = json.loads(found.output)
+    assert answer["spent"] == "₹1,250" and answer["period"].startswith(f"{today:%Y-%m}-01")
+    assert answer["totals_cover"].startswith("whole months only")
 
 
 @pytest.mark.parametrize(
@@ -112,7 +129,5 @@ def test_someone_without_a_fund_sees_no_difference(world):
     assert "Home Fund" not in answer.display_text
     with world.pg() as session:
         box = tools.EngineToolbox(session, person, settings=advising(world))
-        from finboy.core.clock import today_ist
-
         snap, _version, _waiting = snapshot.build(box, today_ist())
         assert "home_fund" not in snap

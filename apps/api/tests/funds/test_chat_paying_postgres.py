@@ -125,7 +125,9 @@ def test_only_the_payer_hears_that_the_autopay_ended_with_the_fund(chat, who):  
     (left,) = leaver.tap([ask], "fundclose")
     assert (fund_english.AUTOPAY_OFF in left["text"]) == (who == "payer")
     assert Bank.subs[row.subscription_id].status == "cancelled"
-    (told,) = other.say("home fund")
+    told = other.say("rice 100")[-1]
+    assert "the Home Fund on" in told["text"]
+    assert (fund_english.AUTOPAY_OFF in told["text"]) == (who == "home"), "only the payer's"
     assert not (who == "payer" and MONEY_TALK.search(told["text"]))
 
 

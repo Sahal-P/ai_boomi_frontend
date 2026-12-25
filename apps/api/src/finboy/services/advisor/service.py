@@ -396,7 +396,8 @@ def advise(
         return fallback("fallback", [])
 
     reply = result.reply
-    display = reply.display_text.strip()[:MAX_DISPLAY]
+    # Models now and then write **bold**, which WhatsApp shows with its asterisks.
+    display = reply.display_text.replace("**", "*").strip()[:MAX_DISPLAY]
     changes = (
         memory.apply(
             session,

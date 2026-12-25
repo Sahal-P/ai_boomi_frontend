@@ -40,7 +40,7 @@ export default defineConfig({
     env:
       process.env.E2E_LIVE_API === "1"
         ? { NEXT_PUBLIC_API_URL: "/", FINBOY_API_ORIGIN: process.env.E2E_API_ORIGIN ?? "https://127.0.0.1:8032" }
-        : { NEXT_PUBLIC_API_URL: "/", FINBOY_HOME_FUND_PAGE: "on" },
+        : { NEXT_PUBLIC_API_URL: "/", FINBOY_HOME_FUND_PAGE: process.env.FINBOY_HOME_FUND_PAGE ?? "on" },
     reuseExistingServer: !process.env.CI && process.env.E2E_REUSE_SERVER === "1",
     timeout: 300_000,
   },

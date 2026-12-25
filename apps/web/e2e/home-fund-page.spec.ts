@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "./support/fixtures.ts";
 
 // /home-fund and /ml/home-fund (docs/home-fund-round/contract.md). They exist only in a build made
-// with FINBOY_HOME_FUND_PAGE=on: playwright.config.ts sets it for the build it makes, and an external
-// server (E2E_EXTERNAL_SERVER=1) says which build it is with the same variable.
-const BUILT = process.env.E2E_EXTERNAL_SERVER !== "1" || process.env.FINBOY_HOME_FUND_PAGE === "on";
+// with FINBOY_HOME_FUND_PAGE=on. playwright.config.ts makes that one unless the variable says otherwise
+// (`FINBOY_HOME_FUND_PAGE=off`); a server started elsewhere says which build it is with the same variable.
+const BUILT = (process.env.FINBOY_HOME_FUND_PAGE ?? (process.env.E2E_EXTERNAL_SERVER === "1" ? "" : "on")) === "on";
 
 const chats = JSON.parse(readFileSync(new URL("../src/lib/fund-chat.json", import.meta.url), "utf8")) as Record<
   "en" | "ml",

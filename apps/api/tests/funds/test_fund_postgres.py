@@ -293,9 +293,8 @@ def test_after_either_person_leaves_nobody_is_in_it(world, by):
         assert members.seat(session, payer) is None and members.seat(session, home) is None
         assert session.get(Transaction, entry) is not None, "the home keeps its diary"
         told, leaver = (home, payer) if by == "payer" else (payer, home)
-        month = timedelta(days=30)
-        assert members.last_closed(session, told, month).id == fund
-        assert members.last_closed(session, leaver, month) is waiting
+        assert members.last_closed(session, told).id == fund
+        assert members.last_closed(session, leaver) is waiting
         # Both are free to start another.
         members.start(session, payer, "payer", "chat")
         session.rollback()

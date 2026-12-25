@@ -456,6 +456,8 @@ def _handle(conversation: Conversation) -> str | None:
         return premium.show(conversation, paused=used_up)
     if summary is not None:
         if summary in {cfo.today, cfo.week, cfo.month} or cfo.whole_total(summary):
+            if (the_funds := fund.instead(conversation)) is not None:
+                return the_funds(conversation)
             fund.note(conversation)
         return summary(conversation)
     advising = conversation.settings.advisor_enabled

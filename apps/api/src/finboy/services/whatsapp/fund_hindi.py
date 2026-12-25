@@ -114,7 +114,7 @@ def status(
         lines.append(f"⚠️ भेजे गए पैसे से {money(-left)} ज़्यादा खर्च")
         speech = f"भेजे गए पैसे से {spoken_money(-left, 'hi')} ज़्यादा खर्च हुए।"
     else:
-        lasts = f" · करीब {days} दिन" if days is not None else ""
+        lasts = f" · {lasts_value(days)}" if days is not None else ""
         lines.append(f"{'⚠️ कम बचा है: ' if low else '🏠 बचे हैं: '}{money(left)}{lasts}")
         speech = f"होम फंड में {spoken_money(left, 'hi')} बचे हैं।"
     if top:
@@ -230,7 +230,9 @@ def left_value(left: int) -> str:
 
 
 def lasts_value(days: int | None) -> str:
-    return f"करीब {days} दिन" if days is not None else "अभी पता नहीं"
+    if days is None:
+        return "अभी पता नहीं"
+    return f"करीब {days} दिन" if days else "एक दिन से भी कम"
 
 
 def low_message(left: int, days: int | None) -> str:
@@ -347,13 +349,17 @@ def left_fund(name: str | None) -> str:
 def ended(day: date, by: str) -> str:
     when = date_label(day)
     if by == "admin":
-        return f"🏠 होम फंड {when} को बंद हो गया। फिर से शुरू करने के लिए नीचे दबाइए।"
+        return f"🏠 होम फंड {when} को बंद हो गया।"
     who = (
         f"घर वालों ने {when} को होम फंड छोड़ दिया"
         if by == "home"
         else f"पैसे भेजने वाले ने {when} को होम फंड बंद कर दिया"
     )
-    return f"🏠 {who}। फिर से शुरू करने के लिए नीचे दबाइए।"
+    return f"🏠 {who}।"
+
+
+AGAIN_BELOW = "फिर से शुरू करने के लिए नीचे दबाइए।"
+AGAIN = "फिर से शुरू करने के लिए *होम फंड* भेजिए।"
 
 
 # --- एक बार बताना ---------------------------------------------------------------------------------

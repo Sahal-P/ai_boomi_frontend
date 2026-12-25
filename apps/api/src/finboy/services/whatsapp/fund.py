@@ -15,7 +15,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time
 from threading import Lock
 from time import monotonic
 from types import ModuleType
@@ -60,7 +60,6 @@ LANGUAGE_NAMES = (("fundlangen", "English"), ("fundlanghi", "हिंदी"), 
 CARDS = frozenset(name for name in prompts.LIFETIME if name.startswith("fund_"))
 JOIN_TEXT = "Join Home Fund"
 # How long FinBoy says that the other person ended the fund.
-ENDED_FOR = timedelta(days=30)
 # Money coming in at home is worth asking about from this much.
 ASK_FROM = 100_000  # ₹1,000
 Answer = Callable[["Conversation"], str | None]
@@ -148,6 +147,9 @@ def take(conversation: Conversation, text: str) -> Answer | None:
     if asked is not None:
         return lambda c: _asked(c, seat, asked, _source(text))
     if seat is None:
+        # "How much is left?" after the other person ended it, until they have been told.
+        if said.asks_left(text) and members.untold(session, binding.user_id) is not None:
+            return lambda c: _introduce(c, "chat")
         return None
     return _pending(conversation, seat, text, held) or _member(conversation, seat, text)
 
@@ -283,11 +285,12 @@ def _introduce(conversation: Conversation, source: str) -> str | None:
     """What a Home Fund is, and which side this person is on. When the other person ended one
     lately, that comes first."""
     session, binding, fw = conversation.session, conversation.binding, words(conversation)
-    ended = members.last_closed(session, binding.user_id, ENDED_FOR)
+    ended = members.last_closed(session, binding.user_id)
     text = fw.START
     if ended is not None and ended.closed_at is not None:
-        by = ended.closed_by or "admin"
-        text = fw.ended(ended.closed_at.astimezone(IST).date(), by) + "\n\n" + fw.START
+        said_so = fw.ended(ended.closed_at.astimezone(IST).date(), ended.closed_by or "admin")
+        text = f"{said_so} {fw.AGAIN_BELOW}\n\n{fw.START}"
+        members.told_ended(session, binding.user_id)
     # Where it began travels with the card, for the admin's Growth page.
     card = prompts.open_prompt(session, binding, "fund_start", fingerprint=source)
     return _card(
@@ -604,6 +607,26 @@ def note(conversation: Conversation) -> None:
         conversation.note = line[0]
 
 
+def instead(conversation: Conversation) -> Answer | None:
+    """ "This month" from a payer who keeps no diary of their own: the fund's month, not an empty
+    one. Someone who logs their own spending gets that, with what's left under it."""
+    seat = seat_of(conversation)
+    if seat is None or seat.role != "payer" or line_for(conversation, seat) is None:
+        return None
+    month = datetime.combine(today_ist().replace(day=1), time(), IST)
+    own = conversation.session.scalar(
+        select(Transaction.id)
+        .where(
+            Transaction.user_id == conversation.binding.user_id,
+            Transaction.dataset == "household",
+            Transaction.status.in_(("confirmed", "needs_review")),
+            Transaction.occurred_at >= month,
+        )
+        .limit(1)
+    )
+    return None if own is not None else (lambda c: show(c, seat))
+
+
 # --- Money sent home -----------------------------------------------------------------------------
 
 
@@ -861,7 +884,7 @@ def follow(conversation: Conversation) -> bool:
         else None
     )
     if seat is None:
-        done = entry is not None and _mention(conversation, entry)
+        done = _tell_ended(conversation) or (entry is not None and _mention(conversation, entry))
     elif entry is not None and _ask_entry(conversation, seat, entry):
         done = True
     else:
@@ -881,6 +904,28 @@ def after(conversation: Conversation, binding_id: UUID) -> None:
     if seat is not None:
         fund_pay.offer_start(conversation, seat)
         session.rollback()
+
+
+def _tell_ended(conversation: Conversation) -> bool:
+    """Once, under the next reply, to whoever didn't end the fund. A payer also hears that its
+    AutoPay has stopped."""
+    session, user_id = conversation.session, conversation.binding.user_id
+    found = members.untold(session, user_id)
+    if found is None or found[0].closed_at is None:
+        return False
+    fund, me = found
+    fw = words(conversation)
+    text = (
+        f"{fw.ended(fund.closed_at.astimezone(IST).date(), fund.closed_by or 'admin')} {fw.AGAIN}"
+    )
+    if me.role == "payer":
+        text += fund_pay.autopay_after(conversation, fw)
+    if not _offer(conversation, text, []):
+        return False
+    members.told_ended(session, user_id)
+    session.commit()
+    logger.info("fund.ended_told", extra={"outcome": me.role})
+    return True
 
 
 def _offer(conversation: Conversation, text: str, buttons: list[tuple[str, str]]) -> bool:

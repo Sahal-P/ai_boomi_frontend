@@ -347,17 +347,38 @@ def erase(session: Session, user_id: UUID) -> int:
     return len(rows)
 
 
-def last_closed(session: Session, user_id: UUID, within: timedelta) -> Fund | None:
-    """The fund the other person ended lately, so FinBoy can say what happened."""
+ENDED_FOR = timedelta(days=30)
+
+
+def _last_closed(session: Session, user_id: UUID) -> tuple[Fund, FundMember] | None:
     row = session.execute(
-        select(Fund, FundMember.role)
+        select(Fund, FundMember)
         .join(FundMember, FundMember.fund_id == Fund.id)
         .where(
             FundMember.user_id == user_id,
             Fund.closed_at.is_not(None),
-            Fund.closed_at > datetime.now(UTC) - within,
+            Fund.closed_at > datetime.now(UTC) - ENDED_FOR,
         )
         .order_by(Fund.closed_at.desc())
         .limit(1)
     ).first()
-    return row[0] if row is not None and row[0].closed_by != row[1] else None
+    return (row[0], row[1]) if row is not None and row[0].closed_by != row[1].role else None
+
+
+def last_closed(session: Session, user_id: UUID) -> Fund | None:
+    """The fund someone else ended in the last 30 days, so FinBoy can say what happened."""
+    found = _last_closed(session, user_id)
+    return found[0] if found is not None else None
+
+
+def untold(session: Session, user_id: UUID) -> tuple[Fund, FundMember] | None:
+    """The same, while this person hasn't been told in the chat."""
+    found = _last_closed(session, user_id)
+    return found if found is not None and found[1].ended_told_at is None else None
+
+
+def told_ended(session: Session, user_id: UUID) -> None:
+    """They have been told now; once is enough. The caller commits."""
+    found = untold(session, user_id)
+    if found is not None:
+        found[1].ended_told_at = datetime.now(UTC)

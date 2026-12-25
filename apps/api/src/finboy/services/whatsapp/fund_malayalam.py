@@ -121,7 +121,10 @@ def status(
         lines.append(f"⚠️ അയച്ചതിനേക്കാൾ {money(-left)} കൂടുതൽ ചെലവായി")
         speech = f"അയച്ചതിനേക്കാൾ {spoken_money(-left, 'ml')} കൂടുതൽ ചെലവായി."
     else:
-        lasts = f" · ഏകദേശം {days} ദിവസത്തേക്ക്" if days is not None else ""
+        if days is None:
+            lasts = ""
+        else:
+            lasts = f" · ഏകദേശം {days} ദിവസത്തേക്ക്" if days else f" · {lasts_value(0)}"
         lines.append(f"{'⚠️ പണം കുറവാണ്: ' if low else '🏠 ബാക്കി: '}{money(left)}{lasts}")
         speech = f"ഹോം ഫണ്ടിൽ {spoken_money(left, 'ml')} ബാക്കിയുണ്ട്."
     if top:
@@ -240,7 +243,9 @@ def left_value(left: int) -> str:
 
 
 def lasts_value(days: int | None) -> str:
-    return f"ഏകദേശം {days} ദിവസം" if days is not None else "ഇപ്പോൾ പറയാനാവില്ല"
+    if days is None:
+        return "ഇപ്പോൾ പറയാനാവില്ല"
+    return f"ഏകദേശം {days} ദിവസം" if days else "ഒരു ദിവസത്തിൽ താഴെ"
 
 
 def low_message(left: int, days: int | None) -> str:
@@ -360,13 +365,17 @@ def left_fund(name: str | None) -> str:
 
 def ended(day: date, by: str) -> str:
     if by == "admin":
-        return f"🏠 ഹോം ഫണ്ട് {_on(day)} നിർത്തി. വീണ്ടും തുടങ്ങാൻ താഴെ അമർത്തൂ."
+        return f"🏠 ഹോം ഫണ്ട് {_on(day)} നിർത്തി."
     who = (
         f"വീട്ടുകാർ {_on(day)} ഹോം ഫണ്ട് വിട്ടു"
         if by == "home"
         else f"പണം അയക്കുന്നയാൾ {_on(day)} ഹോം ഫണ്ട് നിർത്തി"
     )
-    return f"🏠 {who}. വീണ്ടും തുടങ്ങാൻ താഴെ അമർത്തൂ."
+    return f"🏠 {who}."
+
+
+AGAIN_BELOW = "വീണ്ടും തുടങ്ങാൻ താഴെ അമർത്തൂ."
+AGAIN = "വീണ്ടും തുടങ്ങാൻ *ഹോം ഫണ്ട്* എന്ന് അയക്കൂ."
 
 
 # --- ഒരിക്കൽ പറയുന്നത് -----------------------------------------------------------------------------

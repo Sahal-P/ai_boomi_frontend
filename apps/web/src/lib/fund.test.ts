@@ -33,6 +33,7 @@ test("the main figure says what's left, and how long it may last", () => {
     tone: "fine",
   });
   assert.equal(mainFigure(fund({ days_left: 1 }))?.note, "May last about 1 day.");
+  assert.equal(mainFigure(fund({ days_left: 0 }))?.note, "May last less than a day.");
   assert.equal(mainFigure(fund({ low: { limit_minor: 1, automatic: false, low: true } }))?.tone, "low");
 });
 

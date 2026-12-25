@@ -16,6 +16,7 @@ from fractions import Fraction
 from typing import Literal
 
 from finboy.services.funds.members import Role
+from finboy.services.funds.names import same
 from finboy.services.funds.topups import MAX_MINOR, Foreign
 from finboy.services.ingestion import dates, durations
 from finboy.services.ingestion.hindi_numbers import CURRENCY, _norm, words_and_amounts
@@ -97,6 +98,7 @@ FILLER = _set(
     "मैंने मैने मैं ने को के की का लिए लिये से पर पे में है हैं हूं अभी आज और कृपया कुल फिर",
     "maine mene main ne ko ke ki ka liye se par pe me mein hai hain hu abhi aaj aur phir",
     "ഞാൻ എന്റെ ഞങ്ങൾ ഇന്ന് ഇപ്പോൾ ഇപ്പോ ഇപ്പൊ ആയി ആണ് ഉണ്ട് ദയവായി കൂടി വീണ്ടും",
+    "കയ്യിൽ കൈയിൽ കൈയ്യിൽ അടുത്ത് അടുത്തു kayyil kaiyil aduthu",
     "njan njaan ente innu ippol ippo aayi aanu undu und koodi veendum",
 )
 # How a family member may be written, so "Amma" is found in "അമ്മയ്ക്ക് അയച്ചു".
@@ -222,6 +224,16 @@ def _asks(text: str) -> bool:
     return "?" in text or "？" in text
 
 
+# Sarvam writes an English word's Malayalam ending after a hyphen: "Home Fund-ൽ", "Arjun-ന്".
+_TO_THEM = re.compile(r"(?<=[A-Za-z])[-–](?:ി?ന്|ി?നു|യ?്?ക്ക്|യ?്?ക്കു)(?![ഀ-ൿ])")
+_ENDING = re.compile(r"(?<=[A-Za-z])[-–][ഀ-ൿऀ-ॿ]{1,8}(?![ഀ-ൿऀ-ॿ])")
+
+
+def _whole(text: str) -> str:
+    """The message without such endings. "To" someone keeps its meaning; the rest changes none."""
+    return _ENDING.sub("", _TO_THEM.sub(" to", unicodedata.normalize("NFC", text)))
+
+
 def _split(
     words: list[str | Fraction], where: str | None
 ) -> tuple[list[str], list[Fraction], Foreign | None] | None:
@@ -264,11 +276,6 @@ def _split(
     return said, [value for at in rest if isinstance(value := folded[at], Fraction)], foreign
 
 
-def _stem(name: str) -> str:
-    """A name's part that stays when Malayalam adds an ending: അർജുൻ in അർജുന്."""
-    return fold(name).removesuffix("്")
-
-
 _ZWJ = "\u200d"
 
 
@@ -282,17 +289,14 @@ def _dative(word: str) -> bool:
 
 
 def named(word: str, names: tuple[str, ...]) -> bool:
-    """Whether a word is one of these people: "Arjun", "arjuninu", "അമ്മയ്ക്ക്" for "Amma"."""
-    word = fold(word)
+    """Whether a word is one of these people: "Arjun", "arjuninu", "അർജുൻ", or "അമ്മയ്ക്ക്" for
+    "Amma"."""
+    folded = fold(word)
     for name in names:
-        parts = [part for part in re.split(r"[\s.]+", name) if len(part) > 1]
-        for part in parts:
-            stem = _stem(part)
-            if word == fold(part) or (
-                len(stem) >= 3 and word.startswith(stem) and len(word) - len(stem) <= 6
-            ):
+        for part in (part for part in re.split(r"[\s.]+", name) if len(part) > 1):
+            if folded == fold(part) or same(word, part):
                 return True
-            if any(fold(part) in forms and word in forms for forms in RELATIONS.values()):
+            if any(fold(part) in forms and folded in forms for forms in RELATIONS.values()):
                 return True
     return False
 
@@ -310,7 +314,7 @@ def sent(
     `answering`: FinBoy just asked how much was sent, so "50000" or "2000 AED, 46000" is enough."""
     if _asks(text) or len(text.split()) > LONGEST:
         return None
-    rest, day = _plain(text, today)
+    rest, day = _plain(_whole(text), today)
     found = _split(words_and_amounts(rest), country(number))
     if found is None:
         return None
@@ -320,7 +324,7 @@ def sent(
     people = [at for at, word in enumerate(words) if named(word, names)]
     folded = [fold(word) for word in words]
     said = {word for at, word in enumerate(folded) if at not in people}
-    if not said <= SENT | PUT | GOT | HOME | HOM | FUND | MONEY | MANNER | FILLER:
+    if not said <= SENT | PUT | GOT | HOME | HOM | FUND | MONEY | MANNER | TO | SOURCE | FILLER:
         return None
     clear = _to_home if role == "payer" else _from_payer
     if not answering and not clear(words, folded, said, people):
@@ -387,7 +391,7 @@ def cash_out(text: str, today: date) -> bool:
     """Taking cash from an ATM, when that is all the message says: it isn't spending yet."""
     if _asks(text) or len(text.split()) > LONGEST:
         return False
-    rest, _day = _plain(text, today)
+    rest, _day = _plain(_whole(text), today)
     words = words_and_amounts(rest)
     said = {fold(word) for word in words if isinstance(word, str)} - RUPEES
     if sum(isinstance(word, Fraction) for word in words) > 1:
@@ -486,7 +490,8 @@ class Asked:
 
 def asked(text: str) -> Asked | None:
     """What a message that names the Home Fund wants, or None when it says anything else."""
-    if not NAMED.search(unicodedata.normalize("NFC", text)) or len(text.split()) > LONGEST:
+    text = _whole(text)
+    if not NAMED.search(text) or len(text.split()) > LONGEST:
         return None
     words = words_and_amounts(text.replace("?", " ").replace("'", " ").replace("’", " "))
     amounts = [word for word in words if isinstance(word, Fraction)]
@@ -507,7 +512,7 @@ def asks_left(text: str) -> bool:
     """ "how much is left?" from someone in a fund: the answer is the fund's."""
     if len(text.split()) > LONGEST:
         return False
-    words = words_and_amounts(text.replace("?", " ").replace("'", " ").replace("’", " "))
+    words = words_and_amounts(_whole(text).replace("?", " ").replace("'", " ").replace("’", " "))
     said = {fold(word) for word in words if isinstance(word, str)}
     return (
         not any(isinstance(word, Fraction) for word in words)

@@ -3,7 +3,7 @@ import { formatMoney } from "./api/money.ts";
 
 /** What the Home Fund says about itself, in the words the chat uses. Amounts come from the API. */
 
-const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
+const lasts = (count: number) => (count === 0 ? "less than a day" : count === 1 ? "about 1 day" : `about ${count} days`);
 
 /** What to call the other person when they gave no name. */
 export function otherPerson(fund: Pick<Fund, "role" | "other_name">, start = false): string {
@@ -37,7 +37,7 @@ export function mainFigure(fund: Fund): FundFigure | null {
   return {
     label: "Left in the Home Fund",
     amount_minor: balance.left_minor,
-    note: fund.days_left === null ? "Money added, minus what's spent from it." : `May last about ${days(fund.days_left)}.`,
+    note: fund.days_left === null ? "Money added, minus what's spent from it." : `May last ${lasts(fund.days_left)}.`,
     tone: low ? "low" : "fine",
   };
 }
@@ -51,8 +51,7 @@ export function shortLine(fund: Fund): string {
     return balance && balance.spent_minor > 0 ? `${formatMoney(balance.spent_minor)} spent so far` : "Nothing added yet";
   }
   if (balance.left_minor < 0) return `${formatMoney(-balance.left_minor)} more spent than was sent`;
-  const lasts = fund.days_left === null ? "" : ` · about ${days(fund.days_left)}`;
-  return `${formatMoney(balance.left_minor)} left${lasts}`;
+  return `${formatMoney(balance.left_minor)} left${fund.days_left === null ? "" : ` · ${lasts(fund.days_left)}`}`;
 }
 
 /** When the payer is told it runs low, in one line. */
