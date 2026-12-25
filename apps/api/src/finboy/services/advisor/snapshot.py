@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from finboy.core.clock import IST
+from finboy.services.advisor import home_fund
 from finboy.services.advisor.tools import Toolbox, _first_of_month
 from finboy.services.assistant.language import money
 from finboy.services.money.engine import MoneySummary, PeriodSpec
@@ -124,4 +125,7 @@ def build(box: Toolbox, today: date) -> tuple[dict[str, Any], str, int]:
         },
         "income_pattern": income_pattern(box, today),
     }
+    fund = box.home_fund(PeriodSpec())
+    if fund is not None:
+        snapshot["home_fund"] = home_fund.facts(fund)
     return snapshot, this_month.data_version, this_month.pending_review_count

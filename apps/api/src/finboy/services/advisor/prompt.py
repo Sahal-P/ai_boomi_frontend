@@ -8,6 +8,7 @@ import json
 from datetime import date
 from typing import Any
 
+from finboy.services.advisor import home_fund
 from finboy.services.advisor.history import Earlier
 from finboy.services.advisor.tools import CATEGORIES
 
@@ -193,6 +194,8 @@ def context(
         "Snapshot of their money:",
         json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")),
     ]
+    if "home_fund" in snapshot:
+        parts += ["", home_fund.guide(snapshot["home_fund"])]
     if earlier:
         parts += ["", "Earlier chats, newest first:"]
         parts += [

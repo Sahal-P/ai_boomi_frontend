@@ -18,6 +18,7 @@ from finboy.core.config import LOCAL_USER_ID
 from finboy.db.base import Base
 from finboy.db.models import User
 from finboy.services.advisor import changes, coach, history, knowledge, web_search
+from finboy.services.funds.views import FundView
 from finboy.services.money import budgets, engine, insights, merchants, payees
 from finboy.services.money.engine import (
     CategoryTotal,
@@ -119,7 +120,8 @@ def payment(name: str, amount: int, *, out: bool = True, category: str = "food_d
 class SyntheticHousehold:
     """Fixed figures; records each read so tests can see what the model asked for."""
 
-    def __init__(self) -> None:
+    def __init__(self, fund: FundView | None = None) -> None:
+        self.fund = fund  # their Home Fund, for the few tests about one
         self.reads: list[str] = []
         self.chats: list[history.ChatHit] = []
         self.payments = [
@@ -289,6 +291,11 @@ class SyntheticHousehold:
     def plan_changes(self, proposed: list[changes.Change]) -> changes.Plan:
         self.reads.append("plan_changes")
         return changes.plan(self.ledger, proposed)
+
+    def home_fund(self, _period: PeriodSpec) -> FundView | None:
+        if self.fund is not None:
+            self.reads.append("home_fund")
+        return self.fund
 
 
 # Phase 3: a Sunday after the 20th, when every kind of coach nudge can come up.

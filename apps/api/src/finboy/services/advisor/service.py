@@ -30,7 +30,16 @@ from finboy.core.errors import ProviderUnavailable
 from finboy.core.languages import DisplayStyle, Language
 from finboy.services import model_response
 from finboy.services.advisor import changes as record_changes
-from finboy.services.advisor import grounding, history, memory, prompt, snapshot, summaries, tools
+from finboy.services.advisor import (
+    grounding,
+    history,
+    home_fund,
+    memory,
+    prompt,
+    snapshot,
+    summaries,
+    tools,
+)
 from finboy.services.advisor.client import client_for
 from finboy.services.assistant import service as assistant
 from finboy.services.assistant import totals
@@ -61,6 +70,7 @@ RECORD_TOOLS = frozenset(
         "other_payees",
         "spending_review",
         "propose_changes",
+        "home_fund",
     }
 )
 NATIVE = {"hi": re.compile(r"[ऀ-ॿ]"), "ml": re.compile(r"[ഀ-ൿ]")}
@@ -208,7 +218,7 @@ def converse(
     """The tool loop: at most `advisor_max_tool_rounds` rounds, then an answer without tools.
     Every tool result's figures join `ctx.known`, the figures the reply may quote."""
     deadline = perf_counter() + settings.advisor_timeout_seconds * 2
-    definitions = tools.definitions(settings)
+    definitions = tools.definitions(settings, fund=ctx.fund)
     provider = settings.advisor_answer_provider
     used: list[str] = []
     evidence: list[TransactionView] = []
@@ -321,6 +331,11 @@ def advise(
     box = toolbox or tools.EngineToolbox(
         session, user_id, settings=settings, thread_id=thread.id if thread else None
     )
+    left = home_fund.left_answer(
+        session, settings, user_id, question, style=style, language=language
+    )
+    if left is not None:
+        return fallback("home_fund", [], left)  # what's left in their Home Fund, with no model
     total = totals.asked(question, today)
     if total is not None:
         # Totals and balance need no model either: the figures come through the same reads the
@@ -328,6 +343,8 @@ def advise(
         found = totals.answer(
             box, session=session, user_id=user_id, question=total, style=style, language=language
         )
+        if total.category is None:
+            found = home_fund.with_left(session, settings, user_id, found, style)
         return fallback("totals", [], found)
     memory_on = memory.enabled(session, user_id)
     remembered = memory.recall(session, user_id, question, settings) if memory_on else []
@@ -351,7 +368,9 @@ def advise(
             *(item.summary for item in earlier),
         ]
     )
-    ctx = tools.Context(today=today, said=said, stated=stated, known=known)
+    ctx = tools.Context(
+        today=today, said=said, stated=stated, known=known, fund="home_fund" in snap
+    )
     items: list[Any] = [
         {"role": "system", "content": prompt.SYSTEM},
         {

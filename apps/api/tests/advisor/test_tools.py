@@ -206,7 +206,7 @@ def test_every_tool_has_a_strict_schema() -> None:
             "advisor_edits_enabled": True,
         }
     )
-    definitions = tools.definitions(settings)
+    definitions = tools.definitions(settings, fund=True)
     assert [item["function"]["name"] for item in definitions] == [t.name for t in tools.TOOLS]
     for item in definitions:
         assert item["function"]["strict"] is True

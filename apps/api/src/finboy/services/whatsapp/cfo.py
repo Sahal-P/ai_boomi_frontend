@@ -9,6 +9,7 @@ discipline, never on specific investments.
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -62,7 +63,12 @@ def asked(text: str) -> Callable[[Conversation], str | None] | None:
             return today
         if named == (day - timedelta(days=day.weekday()), day):
             return week
-    return lambda conversation: total(conversation, question)
+    return partial(total, question=question)
+
+
+def whole_total(reply: Callable[[Conversation], str | None]) -> bool:
+    """Whether a reply `asked` chose is a total or a balance over everything, not one category."""
+    return isinstance(reply, partial) and reply.keywords["question"].category is None
 
 
 def _reply(

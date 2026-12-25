@@ -139,6 +139,9 @@ class CoachBox:
             evidence_transaction_ids=[],
         )
 
+    def home_fund(self, _period: PeriodSpec) -> None:
+        return None
+
     def dues(self, period: PeriodSpec) -> list[CommitmentView]:
         self.reads.append("dues")
         start, end = engine.period_dates(period, self.today)

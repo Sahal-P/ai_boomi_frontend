@@ -29,8 +29,18 @@ from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.db.models.ledger import Category
 from finboy.services import providers
-from finboy.services.advisor import changes, embeddings, grounding, history, knowledge, web_search
+from finboy.services.advisor import (
+    changes,
+    embeddings,
+    grounding,
+    history,
+    home_fund,
+    knowledge,
+    web_search,
+)
 from finboy.services.assistant.language import money
+from finboy.services.funds import members, views
+from finboy.services.funds.views import FundView
 from finboy.services.money import budgets, engine, insights, payees
 from finboy.services.money.engine import PeriodSpec, TransactionView
 from finboy.services.whatsapp import categories, english
@@ -226,6 +236,15 @@ class SearchKnowledgeArgs(BaseModel):
     query: str = Field(description="What to look up, in the person's words or in English")
 
 
+class HomeFundArgs(BaseModel):
+    """The Home Fund this person shares with their family, for a period: money added, what was
+    spent from it, what's left now, spending by category and by month, and money sent. Only what
+    this person may see is returned."""
+
+    model_config = ConfigDict(extra="forbid")
+    period: ToolPeriod
+
+
 class SearchPastChatsArgs(BaseModel):
     """Search this household's earlier chats with FinBoy, when they refer to something discussed
     before that the summaries shown do not cover."""
@@ -288,6 +307,8 @@ class Context:
     refs: dict[str, UUID] = field(default_factory=dict)
     # The latest checked proposal from propose_changes, saved with the answer.
     proposal: changes.Proposal | None = None
+    # Whether this person is in a Home Fund: only then is its tool offered.
+    fund: bool = False
 
 
 @dataclass
@@ -318,6 +339,7 @@ class Toolbox(Protocol):
     def other_payees(self, period: PeriodSpec) -> payees.OtherPayees: ...
     def own_transfers(self, period: PeriodSpec) -> engine.TransferTotal: ...
     def plan_changes(self, proposed: list[changes.Change]) -> changes.Plan: ...
+    def home_fund(self, period: PeriodSpec) -> FundView | None: ...
 
 
 @dataclass
@@ -414,6 +436,14 @@ class EngineToolbox:
 
     def plan_changes(self, proposed: list[changes.Change]) -> changes.Plan:
         return changes.plan(changes.load(self.session, self.user_id), proposed)
+
+    def home_fund(self, period: PeriodSpec) -> FundView | None:
+        if self.settings is None:
+            return None
+        seat = members.seat_for(self.session, self.settings, self.user_id)
+        if seat is None:
+            return None
+        return views.look(self.session, self.settings, seat, period)
 
 
 def _date(value: str | None, name: str) -> date:
@@ -1094,6 +1124,13 @@ def _propose(box: Toolbox, args: ProposeChangesArgs, ctx: Context) -> dict[str, 
     }
 
 
+def _home_fund(box: Toolbox, args: HomeFundArgs, ctx: Context) -> dict[str, Any]:
+    view = box.home_fund(to_spec(args.period, ctx.today))
+    if view is None:
+        raise ToolError("they are not in a Home Fund")
+    return home_fund.facts(view)
+
+
 def _search_knowledge(box: Toolbox, args: SearchKnowledgeArgs, ctx: Context) -> dict[str, Any]:
     query = args.query.strip()
     if not query or len(query) > 300:
@@ -1177,14 +1214,16 @@ TOOLS: tuple[Tool, ...] = (
     Tool("search_knowledge", SearchKnowledgeArgs, _search_knowledge),
     Tool("search_web", SearchWebArgs, _search_web),
     Tool("propose_changes", ProposeChangesArgs, _propose),
+    Tool("home_fund", HomeFundArgs, _home_fund),
 )
 BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
-def offered(settings: Settings | None) -> tuple[Tool, ...]:
+def offered(settings: Settings | None, *, fund: bool = False) -> tuple[Tool, ...]:
     """The tools the model may call: the guides only while the library is released, web search
-    only while it is released and configured, and proposals only while edits are released."""
-    hidden = set()
+    only while it is released and configured, proposals only while edits are released, and the
+    Home Fund only for someone in one."""
+    hidden = set() if fund else {"home_fund"}
     if settings is None or not settings.knowledge_enabled:
         hidden.add("search_knowledge")
     if settings is None or providers.web_search(settings) != "configured":
@@ -1194,11 +1233,11 @@ def offered(settings: Settings | None) -> tuple[Tool, ...]:
     return tuple(tool for tool in TOOLS if tool.name not in hidden)
 
 
-def definitions(settings: Settings | None = None) -> list[Any]:
+def definitions(settings: Settings | None = None, *, fund: bool = False) -> list[Any]:
     """The tool definitions for the Responses API, strict JSON schemas from the models."""
     return [
         pydantic_function_tool(tool.args, name=tool.name, description=tool.args.__doc__)
-        for tool in offered(settings)
+        for tool in offered(settings, fund=fund)
     ]
 
 
@@ -1211,7 +1250,7 @@ def run(
 ) -> ToolResult:
     """One tool call. Errors the model can fix come back as {"error": ...}; nothing raises."""
     tool = BY_NAME.get(name)
-    if tool is None or (settings is not None and tool not in offered(settings)):
+    if tool is None or (settings is not None and tool not in offered(settings, fund=ctx.fund)):
         return ToolResult(json.dumps({"error": "unknown tool"}))
     try:
         args = tool.args.model_validate_json(arguments or "{}")

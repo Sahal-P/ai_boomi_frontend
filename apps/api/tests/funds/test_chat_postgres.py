@@ -381,7 +381,9 @@ def test_how_much_is_left_and_this_month(chat):
     home.say("fish 400")
     for person in (payer, home):
         assert person.say("how much is left?")[0]["text"] == "🏠 Home Fund: ₹9,600 left"
-    assert "🏠 Home Fund: ₹9,600 left" in text_of(home.say("this month"))
+    for asked in ("this month", "today", "total", "balance"):
+        assert "🏠 Home Fund: ₹9,600 left" in text_of(home.say(asked)), asked
+    assert "Home Fund" not in text_of(home.say("groceries total")), "one category only"
     (status,) = payer.say("home fund")
     assert (
         "Added this month: ₹10,000" in status["text"] and "Spent this month: ₹400" in status["text"]
