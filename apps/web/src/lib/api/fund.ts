@@ -76,7 +76,7 @@ export type Fund = z.infer<typeof fundSchema>;
 export const fundPageSchema = z.object({
   fund: fundSchema.nullable(),
   /** The other person ended the last one lately. */
-  ended: z.object({ on: day, by_payer: z.boolean() }).nullable(),
+  ended: z.object({ on: day, by_payer: z.boolean(), by_finboy: z.boolean().default(false) }).nullable(),
   can_invite: z.boolean(),
 });
 export type FundPage = z.infer<typeof fundPageSchema>;

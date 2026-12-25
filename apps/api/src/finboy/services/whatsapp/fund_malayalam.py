@@ -358,8 +358,14 @@ def left_fund(name: str | None) -> str:
     )
 
 
-def ended(day: date, payer: bool) -> str:
-    who = f"വീട്ടുകാർ {_on(day)} ഹോം ഫണ്ട് വിട്ടു" if payer else f"പണം അയക്കുന്നയാൾ {_on(day)} ഹോം ഫണ്ട് നിർത്തി"
+def ended(day: date, by: str) -> str:
+    if by == "admin":
+        return f"🏠 ഹോം ഫണ്ട് {_on(day)} നിർത്തി. വീണ്ടും തുടങ്ങാൻ താഴെ അമർത്തൂ."
+    who = (
+        f"വീട്ടുകാർ {_on(day)} ഹോം ഫണ്ട് വിട്ടു"
+        if by == "home"
+        else f"പണം അയക്കുന്നയാൾ {_on(day)} ഹോം ഫണ്ട് നിർത്തി"
+    )
     return f"🏠 {who}. വീണ്ടും തുടങ്ങാൻ താഴെ അമർത്തൂ."
 
 

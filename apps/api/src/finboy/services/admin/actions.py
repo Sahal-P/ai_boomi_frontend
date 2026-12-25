@@ -5,6 +5,7 @@ commits together with its audit entry. Services that commit by themselves (Premi
 pilot eraser) get the entry added first, so it lands in their commit.
 """
 
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -18,10 +19,11 @@ from finboy.db.models.billing import BillingPayment, RazorpayEnrollment
 from finboy.db.models.core import User
 from finboy.services.accounts import erasure
 from finboy.services.accounts import households as accounts
-from finboy.services.admin import audit
+from finboy.services.admin import audit, funds
 from finboy.services.admin.households import (
     PAGE,
     allowed,
+    fund_actions,
     household_rows,
     kind_of,
     payment_row,
@@ -31,8 +33,17 @@ from finboy.services.admin.households import (
 )
 from finboy.services.admin.views import Action, Kind, PaymentPage, PaymentRow
 from finboy.services.billing import checkout, links, mandates, razorpay, renewals
+from finboy.services.funds import members
 from finboy.services.mail.security import MailError
 from finboy.services.pilot.households import PilotError
+
+FUND_ACTIONS: tuple[Action, ...] = (
+    "fund_invites_cancel",
+    "fund_member_remove",
+    "fund_close",
+    "fund_include",
+    "fund_exclude",
+)
 
 
 @dataclass(frozen=True)
@@ -52,7 +63,15 @@ def _require(
     row = rows[0]
     plan = plans_by_household(session, settings, rows, now)[row.id]
     kind = kind_of(row.id, row.pilot, row.joined_via, row.consented_at)
-    if action not in allowed(kind, status_of(row.deleted_at, row.suspended_at), plan, settings):
+    status = status_of(row.deleted_at, row.suspended_at)
+    if action in FUND_ACTIONS:
+        fund = (
+            funds.summary(session, settings, user_id, now) if settings.home_fund_enabled else None
+        )
+        may = fund_actions(fund) if kind != "owner" and status == "active" else []
+    else:
+        may = allowed(kind, status, plan, settings)
+    if action not in may:
         session.rollback()
         raise AccessError("action_not_allowed")
     session.rollback()  # end the read snapshot; each action locks what it changes
@@ -157,6 +176,42 @@ def cancel_autopay(
     mandates.turn_off(session, settings, user_id)  # commits, or raises billing_unavailable
     _record(session, actor, "autopay_cancelled", user_id)
     session.commit()
+
+
+def home_fund(
+    session: Session, settings: Settings, actor: Actor, user_id: UUID, action: Action, now: datetime
+) -> None:
+    """One of the household's Home Fund actions. Removing someone ends the fund as if they had
+    left; closing it is FinBoy's own doing. Both end its AutoPay. Including a fund first stops its
+    AutoPay, so nobody is charged for a fund that is free."""
+    _require(session, settings, user_id, action, now)
+    seat = members.seat(session, user_id)
+    if seat is None:
+        raise AccessError("fund_closed")
+    payer_id = seat.payer.user_id if seat.payer else None
+    if action == "fund_invites_cancel":
+        members.cancel_invites(session, seat.fund.id)
+        _record(session, actor, "fund_invites_cancelled", user_id)
+        session.commit()
+        return
+    if action in {"fund_include", "fund_exclude"}:
+        free = action == "fund_include"
+        if free and payer_id is not None:
+            mandates.stop_fund(session, settings, payer_id)  # commits, or billing_unavailable
+            seat = members.seat(session, user_id)
+            if seat is None:
+                raise AccessError("fund_closed")
+        seat.fund.free = free
+        _record(session, actor, "fund_included", user_id, outcome="on" if free else "off")
+        session.commit()
+        return
+    removed = action == "fund_member_remove"
+    members.close(session, seat.fund.id, seat.role if removed else "admin")
+    _record(session, actor, "fund_member_removed" if removed else "fund_closed", user_id)
+    session.commit()
+    if payer_id is not None:
+        with suppress(AccessError):  # the billing job keeps trying for a closed fund
+            mandates.stop_fund(session, settings, payer_id)
 
 
 def pay_link(

@@ -25,9 +25,10 @@ from finboy.db.models.money import Budget
 from finboy.db.models.statements import StatementImport
 from finboy.db.models.whatsapp import WhatsAppBinding
 from finboy.services.accounts import usage, visits
-from finboy.services.admin import messages
+from finboy.services.admin import funds, messages
 from finboy.services.admin.views import (
     Action,
+    FundSummary,
     GmailState,
     HouseholdDetail,
     HouseholdPage,
@@ -43,7 +44,7 @@ from finboy.services.admin.views import (
     WhatsAppState,
 )
 from finboy.services.billing import contact
-from finboy.services.billing.plans import Plan, State, plan_from
+from finboy.services.billing.plans import Plan, State, fund_seats, plan_from, with_fund
 from finboy.services.mail.security import MailError, decrypt
 from finboy.services.whatsapp.config import ChannelUnavailable, channel_config, keyed_digest
 
@@ -180,7 +181,7 @@ def plans_by_household(
         item.user_id: item
         for item in session.scalars(select(Subscription).where(Subscription.user_id.in_(ids)))
     }
-    return {
+    found = {
         row.id: plan_from(
             settings,
             row.id,
@@ -194,6 +195,12 @@ def plans_by_household(
         )
         for row in rows
     }
+    if settings.billing_enabled and settings.home_fund_enabled:
+        # What a Home Fund adds, for the few households in one.
+        seats = fund_seats(session, ids)
+        for user_id in seats:
+            found[user_id] = with_fund(session, settings, user_id, found[user_id], seats, now)
+    return found
 
 
 def _row(row, plan: Plan) -> HouseholdRow:
@@ -289,6 +296,17 @@ def payment_row(payment: BillingPayment, name: str | None) -> PaymentRow:
     )
 
 
+def fund_actions(fund: FundSummary | None) -> list[Action]:
+    """What an admin may do about an open Home Fund, from the page of either person in it."""
+    if fund is None or fund.state == "closed":
+        return []
+    actions: list[Action] = []
+    if any(invite.state == "open" for invite in fund.invites):
+        actions.append("fund_invites_cancel")
+    actions.append("fund_exclude" if fund.free else "fund_include")
+    return [*actions, "fund_member_remove", "fund_close"]
+
+
 def allowed(kind: Kind, status: Status, plan: Plan, settings: Settings) -> list[Action]:
     """What an admin may do to this household; the API refuses everything else."""
     if kind in {"owner", "former_pilot"} or status == "deleted":
@@ -301,7 +319,8 @@ def allowed(kind: Kind, status: Status, plan: Plan, settings: Settings) -> list[
     if kind == "self_serve":
         actions.insert(0, "sign_out")
         if settings.billing_enabled:
-            actions += ["premium", "pay_link"]
+            # Nobody at home in a Home Fund is ever shown a price.
+            actions += ["premium"] if plan.at_home else ["premium", "pay_link"]
             if plan.renewal == "autopay":
                 actions.append("autopay_cancel")
     return actions
@@ -363,6 +382,7 @@ def detail(session: Session, settings: Settings, user_id: UUID, now: datetime) -
         .limit(10)
     ).all()
     goal = session.scalar(select(User.monthly_savings_goal_minor).where(User.id == user_id))
+    fund = funds.summary(session, settings, user_id, now) if settings.home_fund_enabled else None
     return HouseholdDetail(
         **base.model_dump(),
         suspended_at=row.suspended_at,
@@ -377,6 +397,8 @@ def detail(session: Session, settings: Settings, user_id: UUID, now: datetime) -
         payer_phone=f"91{typed_phone}" if typed_phone and len(typed_phone) == 10 else typed_phone,
         plan_detail=PlanSummary(
             state=plan.state,
+            product=plan.product,
+            at_home=plan.at_home,
             trial_ends_at=plan.trial_ends_at,
             paid_through=plan.paid_through,
             renewal=plan.renewal,
@@ -448,7 +470,11 @@ def detail(session: Session, settings: Settings, user_id: UUID, now: datetime) -
         else None,
         messages=messages.state(session, user_id),
         journey=_journey(session, user_id),
-        actions=allowed(base.kind, base.status, plan, settings),
+        fund=fund,
+        actions=[
+            *allowed(base.kind, base.status, plan, settings),
+            *(fund_actions(fund) if base.kind != "owner" and base.status == "active" else []),
+        ],
     )
 
 

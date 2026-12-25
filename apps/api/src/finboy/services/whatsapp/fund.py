@@ -286,8 +286,8 @@ def _introduce(conversation: Conversation, source: str) -> str | None:
     ended = members.last_closed(session, binding.user_id, ENDED_FOR)
     text = fw.START
     if ended is not None and ended.closed_at is not None:
-        payer = ended.closed_by == "home"
-        text = fw.ended(ended.closed_at.astimezone(IST).date(), payer) + "\n\n" + fw.START
+        by = ended.closed_by or "admin"
+        text = fw.ended(ended.closed_at.astimezone(IST).date(), by) + "\n\n" + fw.START
     # Where it began travels with the card, for the admin's Growth page.
     card = prompts.open_prompt(session, binding, "fund_start", fingerprint=source)
     return _card(

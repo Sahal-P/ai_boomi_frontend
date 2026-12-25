@@ -21,7 +21,25 @@ from finboy.services.billing.setups import Failure, Reason
 
 Kind = Literal["owner", "pilot", "self_serve", "pending", "former_pilot"]
 Status = Literal["active", "suspended", "deleted"]
-Action = Literal["sign_out", "suspend", "restore", "erase", "premium", "autopay_cancel", "pay_link"]
+Action = Literal[
+    "sign_out",
+    "suspend",
+    "restore",
+    "erase",
+    "premium",
+    "autopay_cancel",
+    "pay_link",
+    # The household's Home Fund (docs/home-fund-round/contract.md).
+    "fund_invites_cancel",
+    "fund_member_remove",
+    "fund_close",
+    "fund_include",
+    "fund_exclude",
+]
+# "waiting": one place is empty. The rest is the payer's side, as billing sees it.
+FundState = Literal[
+    "waiting", "preview", "trial", "active", "grace", "paused", "included", "closed"
+]
 
 
 class HouseholdRow(BaseModel):
@@ -49,6 +67,8 @@ class HouseholdPage(BaseModel):
 
 class PlanSummary(BaseModel):
     state: State
+    product: Literal["premium", "home_fund"] = "premium"
+    at_home: bool = False  # in a Home Fund someone else pays for
     trial_ends_at: datetime | None
     paid_through: datetime | None
     renewal: Renewal | None
@@ -125,6 +145,43 @@ class MessageState(BaseModel):
     count: int
 
 
+class FundPerson(BaseModel):
+    """One of the two households in a Home Fund."""
+
+    household_id: UUID
+    short_id: str
+    name: str | None
+    role: Literal["payer", "home"]
+    joined_at: datetime
+    left_at: datetime | None
+
+
+class FundInviteRow(BaseModel):
+    state: Literal["open", "used", "expired", "cancelled"]
+    created_at: datetime
+    until: datetime
+
+
+class FundSummary(BaseModel):
+    """A household's Home Fund: who, when and in what state. It has no field for an amount, a
+    balance, a category or an entry (docs/home-fund-round/contract.md)."""
+
+    role: Literal["payer", "home"]  # this household's
+    state: FundState
+    source: Literal["chat", "page", "offer"]
+    started_at: datetime
+    closed_at: datetime | None
+    closed_by: Literal["payer", "home", "admin"] | None
+    free: bool  # an admin included it
+    people: list[FundPerson]
+    invites: list[FundInviteRow]  # newest first
+    shares_categories: bool | None  # None before anyone at home has joined
+    shares_entries: bool | None
+    low_messages: bool
+    weekly_messages: bool
+    last_weekly_at: datetime | None
+
+
 class HouseholdDetail(HouseholdRow):
     suspended_at: datetime | None
     deleted_at: datetime | None
@@ -149,6 +206,7 @@ class HouseholdDetail(HouseholdRow):
     messages: MessageState
     # Self-serve households only; the owner and pilots were added by hand.
     journey: Journey | None = None
+    fund: FundSummary | None = None  # its Home Fund, or the last one it was in
     actions: list[Action]
 
 
@@ -288,6 +346,19 @@ class GrowthTrialSetup(BaseModel):
     failures: dict[Failure, int]
 
 
+class GrowthFunds(BaseModel):
+    """Home Funds started in the period and how far they have come (docs/home-fund-round)."""
+
+    started: int
+    joined: int  # both people are in
+    four_weeks_over: int  # of `joined`, those that were together four weeks ago
+    still_logging: int  # of those, the homes that added something after the third week
+    set_up: int  # the payer set up AutoPay
+    paid: int  # at least one payment was taken
+    # Where the payers came from: the website page, the chat, FinBoy's offer or an invitation.
+    payers_from: dict[Literal["page", "chat", "offer", "invitation"], int]
+
+
 class GrowthCohort(BaseModel):
     """Households that agreed in one week or month, and how many were active in each week or
     month from then; the last is the running one, so far."""
@@ -306,6 +377,7 @@ class Growth(BaseModel):
     points: list[GrowthPoint]
     funnel: GrowthFunnel
     trial_setup: GrowthTrialSetup | None = None
+    funds: GrowthFunds | None = None  # while the Home Fund is switched on
     cohorts: list[GrowthCohort]
 
 

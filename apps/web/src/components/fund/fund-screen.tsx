@@ -65,7 +65,9 @@ function Ended({ page, farewell }: { page: FundPage; farewell: Farewell | null }
     ? farewell.role === "payer"
       ? `The Home Fund is closed.${farewell.autopay === "off" ? " Its AutoPay is off, and nothing more will be charged." : farewell.autopay === "stopping" ? " FinBoy is turning its AutoPay off, and keeps trying until it's done." : ""}`
       : `You've left the Home Fund. ${farewell.name} can't see anything any more. Your diary goes on as before.`
-    : page.ended
+    : page.ended?.by_finboy
+      ? `The Home Fund was closed on ${formatDay(page.ended.on)}. Your records are all still here.`
+      : page.ended
       ? page.ended.by_payer
         ? `The person who sends money closed the Home Fund on ${formatDay(page.ended.on)}. Your diary goes on as before.`
         : `Your family left the Home Fund on ${formatDay(page.ended.on)}, so it has ended. If it had AutoPay, that stops by itself.`

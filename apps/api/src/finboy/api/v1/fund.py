@@ -49,6 +49,7 @@ On = Annotated[Settings, Depends(_settings)]
 class Ended(BaseModel):
     on: date
     by_payer: bool
+    by_finboy: bool = False  # support closed it, so neither person did
 
 
 class FundPage(BaseModel):
@@ -177,7 +178,11 @@ def _page(
         return FundPage(fund=views.look(session, settings, seat, spec), can_invite=ready)
     closed = members.last_closed(session, user_id, ENDED_SHOWN)
     ended = (
-        Ended(on=closed.closed_at.astimezone(IST).date(), by_payer=closed.closed_by == "payer")
+        Ended(
+            on=closed.closed_at.astimezone(IST).date(),
+            by_payer=closed.closed_by == "payer",
+            by_finboy=closed.closed_by == "admin",
+        )
         if closed is not None and closed.closed_at is not None
         else None
     )

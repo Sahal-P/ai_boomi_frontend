@@ -24,6 +24,7 @@ from finboy.services.admin import auth as admin_auth
 from finboy.services.admin import feedback as feedback_admin
 from finboy.services.admin.actions import Actor
 from finboy.services.admin.views import (
+    Action,
     AdminRow,
     AuditPage,
     CreatedAdmin,
@@ -387,6 +388,32 @@ def household_autopay_cancel(
     return _detail(request, session, household_id)
 
 
+FUND_PATHS: dict[str, Action] = {
+    "cancel-invites": "fund_invites_cancel",
+    "remove": "fund_member_remove",
+    "close": "fund_close",
+    "include": "fund_include",
+    "exclude": "fund_exclude",
+}
+
+
+@router.post("/households/{household_id}/fund/{what}", response_model=HouseholdDetail)
+def household_fund(
+    household_id: UUID,
+    what: Literal["cancel-invites", "remove", "close", "include", "exclude"],
+    request: Request,
+    session: DB,
+    admin: CurrentAdmin,
+) -> HouseholdDetail:
+    """The household's Home Fund (docs/home-fund-round/contract.md); each is audited."""
+    settings = request.app.state.settings
+    actions.home_fund(
+        session, settings, _actor(request, admin), household_id, FUND_PATHS[what], _now()
+    )
+    logger.info("admin.action", extra={"code": FUND_PATHS[what], "outcome": "done"})
+    return _detail(request, session, household_id)
+
+
 @router.post("/households/{household_id}/pay-link", response_model=PayLink)
 def household_pay_link(
     household_id: UUID, request: Request, session: DB, admin: CurrentAdmin
@@ -437,9 +464,12 @@ def signup_tidy(
 
 
 @router.get("/growth", response_model=Growth)
-def growth_view(session: DB, _admin: CurrentAdmin, period: GrowthPeriod = "30d") -> Growth:
+def growth_view(
+    request: Request, session: DB, _admin: CurrentAdmin, period: GrowthPeriod = "30d"
+) -> Growth:
     """How self-serve households joined, stayed and used FinBoy (docs/admin-growth)."""
-    return growth.growth(session, period, _now())
+    home_fund = request.app.state.settings.home_fund_enabled
+    return growth.growth(session, period, _now(), home_fund=home_fund)
 
 
 @router.get("/admins", response_model=list[AdminRow])

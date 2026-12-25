@@ -238,7 +238,7 @@ def test_admin_responses_have_no_field_for_household_content() -> None:
 
 
 def plan(renewal: str | None = None) -> Any:
-    return SimpleNamespace(renewal=renewal)
+    return SimpleNamespace(at_home=False, renewal=renewal)
 
 
 @pytest.mark.parametrize(
@@ -309,6 +309,7 @@ def test_every_path_id_is_a_uuid() -> None:
     assert {param.name for param in params} == {
         "household_id",
         "payment_id",
+        "what",
         "admin_id",
         "message_id",
         "feedback_id",

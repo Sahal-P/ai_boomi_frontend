@@ -22,9 +22,11 @@ from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppReceipt
 from finboy.services.accounts import visits
+from finboy.services.admin import funds
 from finboy.services.admin.views import (
     Growth,
     GrowthCohort,
+    GrowthFunds,
     GrowthFunnel,
     GrowthPeriod,
     GrowthPoint,
@@ -134,6 +136,7 @@ def assemble(
     saved: Iterable[tuple[UUID, date, int]],
     funnel: GrowthFunnel,
     trial_setup: GrowthTrialSetup | None = None,
+    funds: GrowthFunds | None = None,
 ) -> Growth:
     """The page from plain inputs. Activity and records count from the day a household agreed;
     an erased household's activity went with it, so it counts as joined, then left."""
@@ -210,6 +213,7 @@ def assemble(
         points=[point(span) for span in shown if first is not None and span.end >= first],
         funnel=funnel,
         trial_setup=trial_setup,
+        funds=funds,
         cohorts=cohorts,
     )
 
@@ -313,7 +317,9 @@ def saved(session: Session, since: datetime) -> list[tuple[UUID, date, int]]:
     ]
 
 
-def growth(session: Session, period: GrowthPeriod, now: datetime) -> Growth:
+def growth(
+    session: Session, period: GrowthPeriod, now: datetime, *, home_fund: bool = False
+) -> Growth:
     today = _ist(now)
     unit, count, cohort_unit = PERIODS[period]
     shown = spans(unit, count, today)
@@ -330,4 +336,5 @@ def growth(session: Session, period: GrowthPeriod, now: datetime) -> Growth:
         saved(session, since),
         funnel_totals(visits.funnel(session, first_shown)),
         GrowthTrialSetup(**asdict(setups.totals(session, first_shown, _self_serve()))),
+        funds.growth(session, first_shown, now) if home_fund else None,
     )

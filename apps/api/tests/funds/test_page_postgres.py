@@ -255,7 +255,11 @@ def test_leaving_ends_it_for_both_and_only_the_payer_hears_about_autopay(pair, m
     with site(world, other) as web:
         page = web.get(FUND).json()
         assert page["fund"] is None
-        assert page["ended"] == {"on": today_ist().isoformat(), "by_payer": who == "payer"}
+        assert page["ended"] == {
+            "on": today_ist().isoformat(),
+            "by_payer": who == "payer",
+            "by_finboy": False,
+        }
     with site(world, home) as web:
         assert len(web.get("/api/v1/transactions/page?scope=all").json()["items"]) == 1
 

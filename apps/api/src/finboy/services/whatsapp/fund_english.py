@@ -384,9 +384,11 @@ def left_fund(name: str | None) -> str:
     )
 
 
-def ended(day: date, payer: bool) -> str:
-    """Said once when the other person ended it."""
-    who = "Your family left" if payer else "The person who sends money closed"
+def ended(day: date, by: str) -> str:
+    """Said once when the other person, or FinBoy's support, ended it."""
+    if by == "admin":
+        return f"🏠 The Home Fund was closed on {date_label(day)}. To start again, tap below."
+    who = "Your family left" if by == "home" else "The person who sends money closed"
     return f"🏠 {who} the Home Fund on {date_label(day)}. To start again, tap below."
 
 

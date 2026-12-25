@@ -344,11 +344,13 @@ def left_fund(name: str | None) -> str:
     )
 
 
-def ended(day: date, payer: bool) -> str:
+def ended(day: date, by: str) -> str:
     when = date_label(day)
+    if by == "admin":
+        return f"🏠 होम फंड {when} को बंद हो गया। फिर से शुरू करने के लिए नीचे दबाइए।"
     who = (
         f"घर वालों ने {when} को होम फंड छोड़ दिया"
-        if payer
+        if by == "home"
         else f"पैसे भेजने वाले ने {when} को होम फंड बंद कर दिया"
     )
     return f"🏠 {who}। फिर से शुरू करने के लिए नीचे दबाइए।"
