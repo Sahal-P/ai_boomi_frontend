@@ -182,6 +182,8 @@ def health(session: Session, settings: Settings) -> list[HealthRow]:
         "replies": settings.whatsapp_enabled,
         "token": settings.whatsapp_enabled,
         "evening": settings.whatsapp_enabled and settings.evening_checkin_enabled,
+        # Listed only once the Home Fund is released.
+        **({"fund": settings.whatsapp_enabled} if settings.home_fund_enabled else {}),
         "backup": True,
         "voice": settings.whatsapp_enabled,
         "entries": settings.whatsapp_enabled,

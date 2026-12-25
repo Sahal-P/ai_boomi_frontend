@@ -13,7 +13,8 @@ class WatchCheck(Base):
     __tablename__ = "watch_checks"
     __table_args__ = (
         CheckConstraint(
-            "name IN ('replies','token','evening','backup','voice','entries','places')", name="name"
+            "name IN ('replies','token','evening','fund','backup','voice','entries','places')",
+            name="name",
         ),
         CheckConstraint("state IN ('ok','soon','urgent','failing')", name="state"),
         CheckConstraint("told IN ('soon','urgent','failing')", name="told"),

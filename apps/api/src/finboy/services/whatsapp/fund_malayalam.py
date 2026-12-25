@@ -229,6 +229,32 @@ def left_line(left: int, spent: int, known: bool) -> tuple[str, str]:
     )
 
 
+# --- FinBoy സ്വയം പണം അയക്കുന്നയാൾക്ക് അയക്കുന്നത് --------------------------------------------------
+
+LOW_BUTTONS = ("പണം അയച്ചു", "പിന്നീട്")
+LOW_LATER = "👍 ശരി. പണം അയക്കുമ്പോൾ ഇവിടെ പറയൂ, ഉദാ. *വീട്ടിലേക്ക് 50000 അയച്ചു*."
+
+
+def left_value(left: int) -> str:
+    return money(left) if left >= 0 else f"₹0 ({money(-left)} കൂടുതൽ ചെലവായി)"
+
+
+def lasts_value(days: int | None) -> str:
+    return f"ഏകദേശം {days} ദിവസം" if days is not None else "ഇപ്പോൾ പറയാനാവില്ല"
+
+
+def low_message(left: int, days: int | None) -> str:
+    lines = ["🏠 നിങ്ങളുടെ ഹോം ഫണ്ടിൽ പണം കുറവാണ്.", f"ബാക്കി: *{left_value(left)}*"]
+    lasts = [f"എത്ര ദിവസത്തേക്ക്: {lasts_value(days)}"] if days is not None else []
+    return "\n".join(lines + lasts)
+
+
+def week_message(added: int, spent: int, left: int, biggest: str | None) -> str:
+    lines = ["🏠 ഈ ആഴ്ച നിങ്ങളുടെ ഹോം ഫണ്ട്", f"ചേർത്തത്: {money(added)}", f"ചെലവ്: {money(spent)}"]
+    lines.append(f"ബാക്കി: *{left_value(left)}*")
+    return "\n".join(lines + ([f"കൂടുതൽ ചെലവായത്: {label(biggest)}"] if biggest else []))
+
+
 PRIVATE, USE_FUND = "🔒 സ്വകാര്യം", "🏠 ഹോം ഫണ്ടിൽ നിന്ന്"
 PRIVATE_LINE = "🔒 സ്വകാര്യം: ഹോം ഫണ്ടിൽ നിന്നല്ല"
 PRIVATE_SPEECH = "സ്വകാര്യമായി വച്ചു."

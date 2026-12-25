@@ -158,6 +158,13 @@ def watch_problem(
             "On the server, look at finboy-evening.timer and finboy-evening.service.",
             link=link,
         )
+    if row.name == "fund":
+        return _plain(
+            "FinBoy's Home Fund job isn't running",
+            f"It should run every hour. Nobody hears that their Home Fund is low.{last}",
+            "On the server, look at finboy-fund.timer and finboy-fund.service.",
+            link=link,
+        )
     return _plain(
         "FinBoy's backup didn't leave the server",
         f"There has been no new copy outside the server for over a day.{last}",
@@ -175,6 +182,7 @@ def watch_over(row: Watched, *, left: int | None = None) -> Message:
     subject = {
         "replies": "FinBoy is answering on WhatsApp again",
         "evening": "FinBoy's 8 pm job is running again",
+        "fund": "FinBoy's Home Fund job is running again",
         "backup": "FinBoy's backup is leaving the server again",
         "voice": "Voice notes are back with the usual provider",
         "entries": "Entries are back with the usual provider",

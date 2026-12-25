@@ -9,6 +9,7 @@ const titles: Record<HealthRow["name"], string> = {
   replies: "Answering on WhatsApp",
   token: "WhatsApp token",
   evening: "8 pm job",
+  fund: "Home Fund job",
   backup: "Backup off the server",
   voice: "Hearing voice notes",
   entries: "Reading entries",
@@ -54,6 +55,7 @@ function detail(row: HealthRow): string {
       if (row.state !== "ok") return `Stops working on ${ends}`;
       return ends ? `Works until ${ends}` : "Works, with no end date";
     case "evening":
+    case "fund":
       if (failing) return `Didn't run when due, on ${since}`;
       return last ? `Last ran on ${last}` : "Waiting for its first run";
     case "backup":

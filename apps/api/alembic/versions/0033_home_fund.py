@@ -4,6 +4,7 @@
 - `transactions.fund_id`: the fund an entry was paid from (empty: private, or no fund);
 - card purposes for the chat, two kinds of message to the payer, when the fund was mentioned, and
   a receipt code for an invitation that no longer works;
+- the Home Fund's hourly job among the parts FinBoy watches;
 - which product a subscription and a Razorpay enrollment are for, the fund's free month, and one
   open enrollment per kind, so someone on Premium can move over;
 - four admin actions.
@@ -48,6 +49,7 @@ ACTIONS = (
     "'feedback_status_changed'"
 )
 FUND_ACTIONS = "'fund_invites_cancelled','fund_member_removed','fund_closed','fund_included'"
+WATCHED = "'replies','token','evening','backup','voice','entries','places'"
 
 
 def replace(table: str, name: str, condition: str) -> None:
@@ -257,9 +259,12 @@ def upgrade() -> None:
             postgresql_where=sa.text(f"{LIVE} AND {kind}"),
         )
     replace("admin_events", "action", f"action IN ({ACTIONS},{FUND_ACTIONS})")
+    replace("watch_checks", "name", f"name IN ({WATCHED},'fund')")
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM watch_checks WHERE name = 'fund'")
+    replace("watch_checks", "name", f"name IN ({WATCHED})")
     op.execute(f"DELETE FROM admin_events WHERE action IN ({FUND_ACTIONS})")
     replace("admin_events", "action", f"action IN ({ACTIONS})")
     op.execute("DELETE FROM razorpay_enrollments WHERE product <> 'premium'")

@@ -40,7 +40,7 @@ from finboy.services.whatsapp.config import ChannelUnavailable, channel_config
 logger = logging.getLogger(__name__)
 
 State = Literal["ok", "soon", "urgent", "failing"]
-Name = Literal["replies", "token", "evening", "backup", "voice", "entries", "places"]
+Name = Literal["replies", "token", "evening", "fund", "backup", "voice", "entries", "places"]
 
 IN_A_ROW = 2  # one unanswered message may be a hiccup
 LOOK_BACK = 50  # the newest messages and sends read to count them
@@ -51,6 +51,7 @@ TOKEN_EVERY = timedelta(hours=6)
 SOON, URGENT = timedelta(days=14), timedelta(days=3)
 EVENING, GRACE, EARLY = time(20), timedelta(minutes=75), timedelta(minutes=5)
 COPY_EVERY = timedelta(hours=26)
+FUND_EVERY = timedelta(hours=3)  # the Home Fund's job runs every hour
 AGAIN = timedelta(hours=24)
 FEW_PLACES = 50
 
@@ -151,6 +152,14 @@ def evening(row: WatchCheck | None, now: datetime) -> Finding:
     from_when = ran or (_aware(row.since) if row else now)
     late = from_when < due - EARLY
     return Finding("failing" if late else "ok", since=due if late else None, last_ok_at=ran)
+
+
+def fund(row: WatchCheck | None, now: datetime) -> Finding:
+    """Whether the Home Fund's hourly job still runs. It marks its own runs, like the 8 pm one."""
+    ran = _aware(row.last_ok_at) if row and row.last_ok_at else None
+    from_when = ran or (_aware(row.since) if row else now)
+    late = now - from_when > FUND_EVERY
+    return Finding("failing" if late else "ok", since=from_when if late else None, last_ok_at=ran)
 
 
 def backup(row: WatchCheck, now: datetime) -> Finding:
@@ -273,7 +282,7 @@ def tell(
         and _due(lost, now)
     )
     sent = 0
-    for name in ("token", "replies", "voice", "entries", "evening", "backup", "places"):
+    for name in ("token", "replies", "voice", "entries", "evening", "fund", "backup", "places"):
         row = rows.get(name)
         if row is None:
             continue
@@ -331,10 +340,12 @@ def run(
     """One look at everything. Returns each check's state."""
     rows = {row.name: row for row in session.scalars(select(WatchCheck))}
     evenings = settings.whatsapp_enabled and settings.evening_checkin_enabled
+    funds = settings.whatsapp_enabled and settings.home_fund_enabled
     for name, on in (
         ("replies", settings.whatsapp_enabled),
         ("token", settings.whatsapp_enabled),
         ("evening", evenings),
+        ("fund", funds),
         ("voice", settings.whatsapp_enabled),
         ("entries", settings.whatsapp_enabled),
         ("places", settings.signup_enabled),
@@ -361,6 +372,8 @@ def run(
                 found["token"] = answer
     if evenings:
         found["evening"] = evening(rows.get("evening"), now)
+    if funds:
+        found["fund"] = fund(rows.get("fund"), now)
     if "backup" in rows:
         found["backup"] = backup(rows["backup"], now)
     if settings.signup_enabled:

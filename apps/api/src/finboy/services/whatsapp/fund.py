@@ -1133,6 +1133,8 @@ def menu_choice(conversation: Conversation, prompt: WhatsAppPrompt, choice: str)
     if choice == "fundadd":
         _held.hold(conversation.binding.id, Held(today_ist(), None))
         return _say(conversation, fw.ADD_ASK, fw.RUPEES_ASK_SPEECH)
+    if choice == "fundlater":  # no second message until money is added
+        return _say(conversation, fw.LOW_LATER)
     if choice == "fundset":
         return _settings(conversation, seat)
     if choice == "fundinvite":
@@ -1336,6 +1338,7 @@ HANDLERS = {
         ("fund_menu", choice): menu_choice
         for choice in (
             "fundadd",
+            "fundlater",
             "fundset",
             "fundlow",
             "fundweek",

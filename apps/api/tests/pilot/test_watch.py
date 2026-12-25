@@ -272,6 +272,17 @@ def test_a_missing_evening_run_is_told_after_the_last_one_was_due(desk) -> None:
     assert desk.look(ist(24, 12), **on) == [] and desk.row("evening").state == "ok"
 
 
+def test_the_home_funds_hourly_job_is_missed_after_three_hours(desk) -> None:
+    on = {"home_fund_enabled": True}
+    assert desk.look(ist(21, 9)) == [] and desk.row("fund") is None, "not watched while it is off"
+    assert desk.look(ist(21, 9), **on) == [] and desk.row("fund").state == "ok"
+    watch.beat(desk.session, "fund", ist(21, 10, 10))
+    assert desk.look(ist(21, 13), **on) == []
+    assert desk.look(ist(21, 13, 20), **on) == ["FinBoy's Home Fund job isn't running"]
+    watch.beat(desk.session, "fund", ist(21, 14, 10))
+    assert desk.look(ist(21, 14, 20), **on) == ["FinBoy's Home Fund job is running again"]
+
+
 def test_the_evening_job_marks_its_run_and_the_others_do_not(
     monkeypatch, pilot_factory, settings
 ) -> None:

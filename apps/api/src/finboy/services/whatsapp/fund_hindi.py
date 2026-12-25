@@ -219,6 +219,31 @@ def left_line(left: int, spent: int, known: bool) -> tuple[str, str]:
     )
 
 
+# --- FinBoy खुद पैसे भेजने वाले को क्या भेजता है ----------------------------------------------------
+
+LOW_BUTTONS = ("पैसे भेज दिए", "बाद में")
+LOW_LATER = "👍 ठीक है। जब पैसे भेजें, यहाँ बताइए, जैसे *घर 50000 भेजे*।"
+
+
+def left_value(left: int) -> str:
+    return money(left) if left >= 0 else f"₹0 ({money(-left)} ज़्यादा खर्च)"
+
+
+def lasts_value(days: int | None) -> str:
+    return f"करीब {days} दिन" if days is not None else "अभी पता नहीं"
+
+
+def low_message(left: int, days: int | None) -> str:
+    lines = ["🏠 आपके होम फंड में कम पैसा बचा है।", f"बचे हैं: *{left_value(left)}*"]
+    return "\n".join(lines + ([f"कितना चलेगा: {lasts_value(days)}"] if days is not None else []))
+
+
+def week_message(added: int, spent: int, left: int, biggest: str | None) -> str:
+    lines = ["🏠 इस हफ्ते आपका होम फंड", f"जोड़े: {money(added)}", f"खर्च: {money(spent)}"]
+    lines.append(f"बचे: *{left_value(left)}*")
+    return "\n".join(lines + ([f"सबसे ज़्यादा: {label(biggest)}"] if biggest else []))
+
+
 PRIVATE, USE_FUND = "🔒 निजी", "🏠 होम फंड से"
 PRIVATE_LINE = "🔒 निजी: होम फंड से नहीं"
 PRIVATE_SPEECH = "निजी रखा।"

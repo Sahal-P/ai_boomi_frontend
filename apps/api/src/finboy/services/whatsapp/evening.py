@@ -221,6 +221,18 @@ def _nothing_unasked(today: date) -> tuple[ColumnElement[bool], ...]:
     )
 
 
+def nothing_unasked(session: Session, binding_id: UUID, day: date) -> bool:
+    """The same rule for one number, on its own day (fund_notices.py)."""
+    return (
+        session.scalar(
+            select(WhatsAppBinding.id).where(
+                WhatsAppBinding.id == binding_id, *_nothing_unasked(day)
+            )
+        )
+        is not None
+    )
+
+
 def first_due(session: Session, now: datetime, *, late: bool = False) -> list[WhatsAppBinding]:
     """Households on their first evening: joined by themselves in the last two days, quiet for an
     hour, still inside the 24-hour window, and never offered the check-in, by a card or this

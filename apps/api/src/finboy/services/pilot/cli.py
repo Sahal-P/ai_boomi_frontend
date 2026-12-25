@@ -7,6 +7,7 @@ uv run --package finboy-api python -m finboy.services.pilot.cli remind
 uv run --package finboy-api python -m finboy.services.pilot.cli checkin
 uv run --package finboy-api python -m finboy.services.pilot.cli coach
 uv run --package finboy-api python -m finboy.services.pilot.cli evening
+uv run --package finboy-api python -m finboy.services.pilot.cli fund
 uv run --package finboy-api python -m finboy.services.pilot.cli report [--weeks 4]
 """
 
@@ -25,7 +26,7 @@ from finboy.services import watch
 from finboy.services.imports.locking import import_lock
 from finboy.services.mail.security import MailError
 from finboy.services.pilot import households, report
-from finboy.services.whatsapp import checkin, coach, evening, reminders
+from finboy.services.whatsapp import checkin, coach, evening, fund_notices, reminders
 from finboy.services.whatsapp.config import ChannelUnavailable, channel_config
 from finboy.services.whatsapp.meta import MetaClient
 
@@ -53,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "evening",
         help="send opted-in evening check-ins, one a day at most (timer; 19:00-21:00 IST)",
+    )
+    commands.add_parser(
+        "fund",
+        help="tell people who pay for a Home Fund when it runs low, and once a week (timer; "
+        "their own evening, one a day at most)",
     )
     weekly = commands.add_parser("report", help="weekly counts per pilot household (no content)")
     weekly.add_argument("--weeks", type=int, choices=range(1, 13), default=4, metavar="1-12")
@@ -89,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
                 print("Evening check-ins: off (EVENING_CHECKIN_ENABLED).")
                 return 0
             return _remind(settings, factory, job="evening")
+        elif args.command == "fund":
+            if not settings.home_fund_enabled:
+                print("Home Fund messages: off (HOME_FUND_ENABLED).")
+                return 0
+            return _remind(settings, factory, job="fund")
         elif args.command == "report":
             with factory() as session:
                 rows = report.weekly(session, today=today_ist(), weeks=args.weeks)
@@ -125,19 +136,21 @@ def _remind(settings: Settings, factory: sessionmaker, *, job: str) -> int:
             "checkin": checkin.send_checkins,
             "coach": coach.send_nudges,
             "evening": evening.send_evenings,
+            "fund": fund_notices.send_due,
         }[job]
         now = datetime.now(UTC)
         counts = send(factory, settings, config, client, now)
     finally:
         client.close()
-    if job == "evening":
+    if job in {"evening", "fund"}:
         with factory() as session:
-            watch.beat(session, "evening", now)
+            watch.beat(session, "evening" if job == "evening" else "fund", now)
     label = {
         "remind": "Reminders",
         "checkin": "Check-ins",
         "coach": "Nudges",
         "evening": "Evening check-ins",
+        "fund": "Home Fund messages",
     }[job]
     print(f"{label}:", ", ".join(f"{name} {count}" for name, count in counts.items()))
     return 0

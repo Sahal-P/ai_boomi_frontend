@@ -37,6 +37,7 @@ CHOICES = frozenset(
     | {"fundlangen", "fundlanghi", "fundlangml", "fundadd", "fundset", "fundsame", "fundboth"}
     | {"fundlow", "fundweek", "fundlimit", "fundinvite", "fundrename", "fundtotals"}
     | {"fundentries", "fundleave", "fundclose", "fundstay", "fundshare", "fundhide", "fundkeep"}
+    | {"fundlater"}
     | {"private", "usefund"}
     | set(get_args(Category))
 )

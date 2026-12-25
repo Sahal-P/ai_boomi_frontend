@@ -246,6 +246,32 @@ def left_line(left: int, spent: int, known: bool) -> tuple[str, str]:
     )
 
 
+# --- What FinBoy sends the payer by itself -------------------------------------------------------
+# The approved templates say the same with the same values; their buttons have no emoji.
+
+LOW_BUTTONS = ("Money sent", "Later")
+LOW_LATER = "👍 Okay. When you send money, tell me here, like *sent 50000 home*."
+
+
+def left_value(left: int) -> str:
+    return money(left) if left >= 0 else f"₹0 ({money(-left)} more spent)"
+
+
+def lasts_value(days: int | None) -> str:
+    return f"about {_days(days)}" if days is not None else "not known yet"
+
+
+def low_message(left: int, days: int | None) -> str:
+    lines = ["🏠 Your Home Fund is running low.", f"Left: *{left_value(left)}*"]
+    return "\n".join(lines + ([f"May last: {lasts_value(days)}"] if days is not None else []))
+
+
+def week_message(added: int, spent: int, left: int, biggest: str | None) -> str:
+    lines = ["🏠 Your Home Fund this week", f"Added: {money(added)}", f"Spent: {money(spent)}"]
+    lines.append(f"Left: *{left_value(left)}*")
+    return "\n".join(lines + ([f"Most on: {label(biggest)}"] if biggest else []))
+
+
 PRIVATE, USE_FUND = "🔒 Private", "🏠 Use Home Fund"
 PRIVATE_LINE = "🔒 Private: not from the Home Fund"
 PRIVATE_SPEECH = "Kept private."

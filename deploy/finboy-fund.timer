@@ -1,0 +1,10 @@
+[Unit]
+Description=FinBoy Home Fund messages, every hour; each payer hears only in their own evening
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+Persistent=false
+RandomizedDelaySec=2m
+
+[Install]
+WantedBy=timers.target

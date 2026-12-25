@@ -341,7 +341,7 @@ const overviewSchema = z.object({
 export type Overview = z.infer<typeof overviewSchema>;
 
 const healthRowSchema = z.object({
-  name: z.enum(["replies", "token", "evening", "backup", "voice", "entries", "places"]),
+  name: z.enum(["replies", "token", "evening", "fund", "backup", "voice", "entries", "places"]),
   state: z.enum(["ok", "soon", "urgent", "failing", "off"]),
   since: instant.nullable(),
   checked_at: instant.nullable(),

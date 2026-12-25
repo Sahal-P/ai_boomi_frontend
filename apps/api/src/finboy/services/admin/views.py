@@ -329,7 +329,7 @@ class HealthRow(BaseModel):
     """What the watch job last found (docs/safety-net-round/contract.md); "off" before its first
     look, or while that part of FinBoy is switched off."""
 
-    name: Literal["replies", "token", "evening", "backup", "voice", "entries", "places"]
+    name: Literal["replies", "token", "evening", "fund", "backup", "voice", "entries", "places"]
     state: Literal["ok", "soon", "urgent", "failing", "off"]
     since: datetime | None = None
     checked_at: datetime | None = None

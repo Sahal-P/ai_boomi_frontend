@@ -280,3 +280,24 @@ def test_the_country_of_a_number():
         "1",
         None,
     ]
+
+
+def test_every_button_the_fund_sends_has_an_answer():
+    """Each choice this module opens a card with is known to the prompts and handled by the chat."""
+    import re
+    from pathlib import Path
+
+    from finboy.services.whatsapp import fund, fund_notices, pilot, prompts
+
+    sent = set()
+    for module in (fund, fund_notices):
+        source = Path(module.__file__).read_text()
+        sent |= set(re.findall(r'"(fund[a-z]+|private|usefund)"', source))
+    choices = {choice for _, choice in pilot.HANDLERS}
+    known = {item for item in sent if item in prompts.CHOICES}
+    assert known == {
+        item
+        for item in prompts.CHOICES
+        if item.startswith("fund") or item in {"private", "usefund"}
+    }
+    assert known <= choices, known - choices

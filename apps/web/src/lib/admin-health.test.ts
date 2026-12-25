@@ -18,6 +18,7 @@ test("each check says what is wrong, and since when, in India time", () => {
   assert.match(healthLine(row({ state: "failing", failures: 4 })).detail, /^The last 4 messages got no reply, since 23 Dec 2026, 4:02/);
   assert.equal(healthLine(row({ state: "failing" })).badge, "Not working");
   assert.match(healthLine(row({ name: "evening", state: "failing" })).detail, /^Didn't run when due, on 23 Dec 2026/);
+  assert.match(healthLine(row({ name: "fund", state: "failing" })).detail, /^Didn't run when due, on 23 Dec 2026/);
   assert.match(healthLine(row({ name: "backup", state: "failing" })).detail, /^No new copy since 22 Dec 2026, 8:39/);
   assert.equal(healthLine(row({ name: "token", state: "failing" })).detail, "Meta refuses it, so nothing can be sent");
 });
