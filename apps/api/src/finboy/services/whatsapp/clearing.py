@@ -122,6 +122,7 @@ def choice(conversation: Conversation, prompt: WhatsAppPrompt, picked: str) -> s
         return conversation.done(conversation.send(words.CLEAR_CHANGED), "record_changed")
     text = words.removed_many(len(taken), *_flow(taken))
     button = (prompts.button(group, "putback"), words.PUT_ALL_BACK)
+    _whats_left(conversation, taken)
     session.commit()
     sent = conversation.send(text, [button])
     if sent:
@@ -159,11 +160,20 @@ def put_back(conversation: Conversation, prompt: WhatsAppPrompt, _picked: str) -
                 prompts.answer(item)
     logger.info("records.cleared", extra={"stage": "put_back", "count": len(back)})
     text = words.put_back_many(len(back), *_flow(back)) if back else words.NOTHING_TO_FIX
+    _whats_left(conversation, back)
     session.commit()
     sent = conversation.send(text)
     if sent and back:
         conversation.speak(words.PUT_BACK_DONE.removeprefix("↩️ "))
     return conversation.done(sent, None if back else "record_changed")
+
+
+def _whats_left(conversation: Conversation, rows: list[Transaction]) -> None:
+    """At home in a Home Fund, what's left has just changed."""
+    from finboy.services.whatsapp import fund
+
+    if any(row.fund_id is not None for row in rows):
+        fund.note(conversation)
 
 
 def _rows(session: Session, user_id: UUID, today: date) -> list[Transaction]:

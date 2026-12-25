@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from finboy.core.config import Settings
 from finboy.db.models.advisor import AdvisorNudge
 from finboy.db.models.core import User
+from finboy.db.models.funds import FundMember
 from finboy.db.models.whatsapp import (
     WhatsAppBinding,
     WhatsAppCheckin,
@@ -242,6 +243,12 @@ def first_due(session: Session, now: datetime, *, late: bool = False) -> list[Wh
                 WhatsAppBinding.evening_opt_in_at.is_(None),
                 WhatsAppBinding.last_inbound_at <= now - QUIET,
                 WhatsAppBinding.last_inbound_at > now - WINDOW,
+                # Someone who came to send money home isn't asked what they spent today.
+                ~exists().where(
+                    FundMember.user_id == WhatsAppBinding.user_id,
+                    FundMember.role == "payer",
+                    FundMember.left_at.is_(None),
+                ),
                 *_nothing_unasked(today),
             )
             .order_by(WhatsAppBinding.id)

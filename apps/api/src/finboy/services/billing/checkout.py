@@ -44,11 +44,21 @@ RETRY = timedelta(minutes=5)
 CHECKOUT_LIFETIME = timedelta(hours=2)
 
 
-def open_enrollment(session: Session, user_id: UUID) -> RazorpayEnrollment | None:
+def open_enrollment(
+    session: Session, user_id: UUID, *, fund: bool | None = None
+) -> RazorpayEnrollment | None:
+    """The household's open enrollment: the Home Fund's (`fund`), Premium's (`fund` False), or
+    either. While someone moves from one to the other, the one that is already set up counts."""
+    query = select(RazorpayEnrollment).where(
+        RazorpayEnrollment.user_id == user_id, text(OPEN_ENROLLMENT)
+    )
+    if fund is not None:
+        query = query.where((RazorpayEnrollment.product != "premium").is_(fund))
     return session.scalar(
-        select(RazorpayEnrollment).where(
-            RazorpayEnrollment.user_id == user_id, text(OPEN_ENROLLMENT)
-        )
+        query.order_by(
+            (RazorpayEnrollment.status != "created").desc(),
+            (RazorpayEnrollment.product != "premium").desc(),
+        ).limit(1)
     )
 
 

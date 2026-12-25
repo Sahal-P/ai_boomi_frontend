@@ -11,7 +11,7 @@ message log of a household that agreed (docs/conversation-round/contract.md).
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from types import ModuleType
@@ -44,6 +44,7 @@ from finboy.services.assistant import service as assistant
 from finboy.services.assistant.language import money
 from finboy.services.assistant.models import AssistantAnswer, ChangeSetView
 from finboy.services.conversations import store
+from finboy.services.funds import entries as funds
 from finboy.services.ingestion import dates
 from finboy.services.ingestion.hindi_numbers import find_amounts, only_amount
 from finboy.services.ingestion.types import Category
@@ -64,6 +65,7 @@ from finboy.services.whatsapp import (
     english,
     evening,
     export,
+    fund,
     held_names,
     hindi,
     listing,
@@ -149,8 +151,11 @@ class Conversation:
     # This turn saved a new entry (not an old one put back or corrected), so Start My Free
     # Trial may follow it (docs/day-two-round/contract.md).
     entered: bool = False
-    # This turn was about stopping AutoPay: no trial line or reminder card follows its reply.
+    # This turn was about stopping AutoPay or the Home Fund itself: no trial line or reminder card
+    # follows its reply.
     settling: bool = False
+    # The records whose saved card this turn sent.
+    saved_ids: list[UUID] = field(default_factory=list)
 
     @property
     def language(self) -> Language:
@@ -241,6 +246,10 @@ class Conversation:
 
     def done(self, sent: bool, error: str | None = None) -> str | None:
         return error or (None if sent else "provider_unavailable")
+
+    def keep_messages(self) -> None:
+        """With the log on, this household's messages are kept from now; the caller commits."""
+        _note_kept(self)
 
     def ask_for_amount(self, item: str | None = None, *, unclear: bool = False) -> str | None:
         """ "How much for tea?" when the item is known and safe to repeat (no digits, nothing
@@ -364,7 +373,7 @@ def handle(conversation: Conversation) -> str | None:
     if conversation.binding.consented_at is not None:
         _offer_waiting_due(conversation)
         _remind(conversation)
-        if conversation.settling:
+        if conversation.settling or fund.follow(conversation):
             return error
         if conversation.question.kind != "text" or not premium.is_command(
             conversation.question.text
@@ -419,6 +428,12 @@ def _handle(conversation: Conversation) -> str | None:
             return conversation.done(sent, "speech_unavailable")
         sent = conversation.send(conversation.words.VOICE_UNCLEAR)
         return conversation.done(sent, "invalid_audio")
+    # A voice note about the Home Fund; typed ones never get here (processor.py).
+    about_fund = fund.take(conversation, text) if question.kind == "audio" else None
+    if about_fund is not None:
+        if waiting is not None:
+            missing_amount.hold(binding.id, waiting)
+        return about_fund(conversation)
     if question.kind == "text" and premium.is_command(text):
         if waiting is not None:
             missing_amount.hold(binding.id, waiting)
@@ -440,6 +455,8 @@ def _handle(conversation: Conversation) -> str | None:
     if summary is not None and used_up is not None:
         return premium.show(conversation, paused=used_up)
     if summary is not None:
+        if summary in {cfo.today, cfo.week, cfo.month}:
+            fund.note(conversation)
         return summary(conversation)
     advising = conversation.settings.advisor_enabled
     command = account_command(conversation, text)
@@ -470,9 +487,15 @@ def _handle(conversation: Conversation) -> str | None:
             return _how_to(conversation)
         if not _ask_waits(conversation):
             return _short_reply(conversation, short)
+    # At home in a fund: "personal" and cash from an ATM are taken out before anything is read.
+    prepared = fund.prepare(conversation, text) if fixing is None else None
+    if prepared is not None:
+        text = prepared.text
+        if prepared.cash:
+            conversation.note = fund.words(conversation).CASH
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
-        return _ask_item(conversation, bare)
+        return _ask_item(conversation, bare, private=prepared is not None and any(prepared.private))
     try:
         with stages.time("read"):
             readings = statement.read_statements(text, conversation.settings, today_ist())
@@ -492,7 +515,9 @@ def _handle(conversation: Conversation) -> str | None:
     entry = statement.as_entry(reading, text, today_ist())
     if entry is not None:
         logger.info("diary.read_as_entry", extra={"stage": reading.kind})
-        readings, reading = [entry], entry
+        readings = [entry]
+    readings = fund.mark(readings, prepared)
+    reading = readings[0]
     if reading.kind == "holding":
         logger.info("diary.not_saved", extra={"stage": "holding"})
         said = money(reading.amount_minor) if reading.amount_minor else None
@@ -500,6 +525,7 @@ def _handle(conversation: Conversation) -> str | None:
             conversation, conversation.words.holding(said), conversation.words.HOLDING_SPEECH
         )
     if reading.kind == "question" and reading.checkup is not None:
+        fund.note(conversation)
         return cfo.CHECKUPS[reading.checkup](conversation)
     if advising and reading.kind in {"question", "unclear"}:
         # The advisor answers questions and everyday chat for every household, and remembers
@@ -571,12 +597,16 @@ def _finish_waiting(
     return True, _save(conversation, [replace(waiting, amount_minor=amount)])
 
 
-def _ask_item(conversation: Conversation, amount_minor: int) -> str | None:
+def _ask_item(
+    conversation: Conversation, amount_minor: int, *, private: bool = False
+) -> str | None:
     """A bare amount with nothing waiting ("20", "200 rs"): FinBoy asks what it was for and keeps
     the amount, in memory only, for the reply (docs/whatsapp.md, "Missing amounts")."""
     missing_amount.hold(
         conversation.binding.id,
-        statement.Statement("spent", amount_minor, day=today_ist(), needs_item=True),
+        statement.Statement(
+            "spent", amount_minor, day=today_ist(), needs_item=True, private=private
+        ),
     )
     logger.info("diary.item_asked", extra={"stage": "amount"})
     words, amount = conversation.words, money(amount_minor)
@@ -611,7 +641,7 @@ def _finish_item(
     if not payments:
         return False, None
     logger.info("diary.amount_recovered", extra={"stage": "item"})
-    return True, _save(conversation, payments[:1])
+    return True, _save(conversation, [replace(payments[0], private=waiting.private)])
 
 
 def _save(conversation: Conversation, readings: list[statement.Statement]) -> str | None:
@@ -659,7 +689,10 @@ def _how_to(conversation: Conversation) -> str | None:
     """How FinBoy works: for a household with no entries yet whose message was an opener ("ok",
     "hi", "FinBoy"), and for anyone who asks how this works (docs/first-day-round/contract.md)."""
     logger.info("diary.how_to", extra={"stage": conversation.question.kind})
-    return _say(conversation, conversation.words.HOW_TO, conversation.words.HOW_TO_SPEECH)
+    text = conversation.words.HOW_TO
+    if conversation.self_serve and conversation.settings.home_fund_mentioned:
+        text += "\n" + fund.words(conversation).HELP_LINE
+    return _say(conversation, text, conversation.words.HOW_TO_SPEECH)
 
 
 def _answer_question(conversation: Conversation, text: str) -> tuple[bool, str | None]:
@@ -1005,6 +1038,11 @@ def saved_card(
         budget=budget,
         own=own.name if own is not None else None,
     )
+    # At home in a fund: what's left, or that this one is private.
+    below = fund.under(conversation, [row])
+    if below is not None:
+        text, spoken = f"{text}\n{below.line}", f"{spoken} {below.speech}"
+    conversation.saved_ids.append(row.id)
     text += _first_saved(conversation, cards=1, saved=1, length=len(prefix + text))
     text += _day_line(conversation, made=1, length=len(prefix + text))
     session.commit()
@@ -1013,6 +1051,8 @@ def saved_card(
     third = (
         ("more", words.ADD_MORE)
         if conversation.first_saved
+        else below.button
+        if below is not None
         else ("category", words.CATEGORY_BUTTON)
     )
     sent = conversation.send(
@@ -1128,6 +1168,8 @@ def _remove(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str) ->
         fingerprint=prompts.record_fingerprint(conversation.config, removed),
         group_id=group_id,
     )
+    if removed.fund_id is not None:
+        fund.note(conversation)
     session.commit()
     sent = conversation.send(
         words.removed(amount, out, payee), [(prompts.button(back, "putback"), words.PUT_BACK)]
@@ -1613,6 +1655,8 @@ def _remove_all(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str
     session.commit()
     if not count:
         return conversation.done(conversation.send(words.NOTHING_TO_FIX), "record_changed")
+    fund.note(conversation)
+    session.commit()
     sent = conversation.send(words.removed_many(count, total))
     if sent:
         conversation.speak(words.REMOVED_SPEECH)
@@ -1938,6 +1982,7 @@ def _record_money(conversation: Conversation, reading: statement.Statement) -> s
         line=statement.payment_line(reading, question.provider_at),
         received_at=question.provider_at,
         category=reading.category,
+        private=reading.private,
     )
     row = _record(conversation, result.transaction_id)
     if row is not None and row.status == "needs_review":
@@ -1968,6 +2013,7 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
             line=statement.payment_line(reading, question.provider_at),
             received_at=question.provider_at,
             category=reading.category,
+            private=reading.private,
         )
         row = _record(conversation, result.transaction_id)
         if row is None:
@@ -1981,6 +2027,9 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
     session.rollback()
     group = prompts.open_prompt(session, binding, "pick_item")
     saved, unsure = [], []
+    counted: list[Transaction] = []
+    seat = fund.seat_of(conversation)
+    at_home = seat is not None and seat.role == "home"
     for transaction_id, decision_id in kept:
         row = _record(conversation, transaction_id)
         if row is None or row.status not in {"confirmed", "needs_review"}:
@@ -1994,8 +2043,13 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
             fingerprint=prompts.record_fingerprint(conversation.config, row),
             group_id=group.id,
         )
-        item = (row.amount_minor, row.direction == "out", _payee(row.merchant), row.category)
+        payee = _payee(row.merchant)
+        if at_home and row.fund_id is None and funds.counts(row):
+            payee = f"🔒 {payee or ''}".strip()  # kept out of the Home Fund
+        item = (row.amount_minor, row.direction == "out", payee, row.category)
         (saved if row.status == "confirmed" else unsure).append(item)
+        if row.status == "confirmed":
+            counted.append(row)
     if not saved and not unsure:
         session.rollback()
         if busy:
@@ -2008,6 +2062,9 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
         if out and plan and (status := plan.budget_for(category)) and status.level != "ok"
     }
     text, spoken = words.saved_many(saved=saved, unsure=unsure, budgets=list(warnings.values())[:2])
+    below = fund.under(conversation, counted)  # one line for the message, not one each
+    if below is not None:
+        text, spoken = f"{text}\n{below.line}", f"{spoken} {below.speech}"
     text += _first_saved(
         conversation, cards=len(saved) + len(unsure), saved=len(saved), length=len(text)
     )
@@ -2779,4 +2836,5 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("advisor_changes", "apply"): _apply_changes,
     ("advisor_changes", "notnow"): _dismiss_changes,
     ("advisor_undo", "undo"): _undo_changes,
+    **fund.HANDLERS,
 }

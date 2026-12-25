@@ -224,7 +224,7 @@ def upgrade() -> None:
     replace(
         "whatsapp_evening_sends",
         "kind",
-        "kind IN ('evening','weekly','first','fund_low','fund_week')",
+        "kind IN ('evening','weekly','first','fund_joined','fund_low','fund_week')",
     )
     replace("whatsapp_receipts", "error_code", f"error_code IN ({CODES},'invite_expired')")
 
@@ -285,7 +285,9 @@ def downgrade() -> None:
         " WHERE error_code = 'invite_expired'"
     )
     replace("whatsapp_receipts", "error_code", f"error_code IN ({CODES})")
-    op.execute("DELETE FROM whatsapp_evening_sends WHERE kind IN ('fund_low','fund_week')")
+    op.execute(
+        "DELETE FROM whatsapp_evening_sends WHERE kind IN ('fund_joined','fund_low','fund_week')"
+    )
     replace("whatsapp_evening_sends", "kind", "kind IN ('evening','weekly','first')")
     op.execute(f"DELETE FROM whatsapp_prompts WHERE purpose IN ({FUND_PURPOSES})")
     replace("whatsapp_prompts", "purpose", f"purpose IN ({PURPOSES})")

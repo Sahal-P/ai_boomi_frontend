@@ -304,8 +304,10 @@ def sent(
     role: Role,
     names: tuple[str, ...] = (),
     number: str | None = None,
+    answering: bool = False,
 ) -> Sent | None:
-    """Money sent home, when that is all the message says; `names` are the other person's."""
+    """Money sent home, when that is all the message says; `names` are the other person's.
+    `answering`: FinBoy just asked how much was sent, so "50000" or "2000 AED, 46000" is enough."""
     if _asks(text) or len(text.split()) > LONGEST:
         return None
     rest, day = _plain(text, today)
@@ -321,7 +323,9 @@ def sent(
     if not said <= SENT | PUT | GOT | HOME | HOM | FUND | MONEY | MANNER | FILLER:
         return None
     clear = _to_home if role == "payer" else _from_payer
-    if not clear(words, folded, said, people):
+    if not answering and not clear(words, folded, said, people):
+        return None
+    if not amounts and answering and foreign is None:
         return None
     if not amounts:
         # "sent money home": worth asking how much, unless it is only the fund's name.

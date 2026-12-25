@@ -16,6 +16,7 @@ from finboy.db.models.ledger import EmailSource
 from finboy.db.models.mail import ImportRun
 from finboy.db.models.statements import StatementImport
 from finboy.db.models.whatsapp import WhatsAppBinding
+from finboy.services.funds import topups
 from finboy.services.imports.locking import import_lock
 from finboy.services.imports.runner import _lock_owner, create_run
 from finboy.services.mail.security import MailError
@@ -150,6 +151,7 @@ def run_statement_import(
                     statement=statement,
                 )
                 _finish(run, record)
+                topups.settle(session, owner)  # money already in their Home Fund counts once
                 audit(session, "import.completed", "import", run.id, user_id=owner, mode=MODE)
     except Exception as exc:
         code = exc.code if isinstance(exc, MailError) else "import_failed"

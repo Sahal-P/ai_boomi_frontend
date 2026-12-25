@@ -31,6 +31,13 @@ CHOICES = frozenset(
     # A household's own names (own_1-own_10) and "Not a category" (personal categories).
     | {f"own_{number}" for number in range(1, 11)}
     | {"not_category"}
+    # The Home Fund (docs/home-fund-round/contract.md): starting, inviting, joining, money in,
+    # private entries, settings and leaving.
+    | {"fundopen", "fundsend", "fundhome", "fundno", "fundname", "fundjoin", "funddecline"}
+    | {"fundlangen", "fundlanghi", "fundlangml", "fundadd", "fundset", "fundsame", "fundboth"}
+    | {"fundlow", "fundweek", "fundlimit", "fundinvite", "fundrename", "fundtotals"}
+    | {"fundentries", "fundleave", "fundclose", "fundstay", "fundshare", "fundhide", "fundkeep"}
+    | {"private", "usefund"}
     | set(get_args(Category))
 )
 LIFETIME = {
@@ -63,11 +70,24 @@ LIFETIME = {
     # and which name to remove at the cap of ten (docs/personal-categories/contract.md).
     "pick_group": timedelta(hours=24),
     "drop_personal": timedelta(hours=1),
+    # The Home Fund. A typed name, amount or limit is only taken soon after FinBoy asked for it.
+    "fund_start": timedelta(days=30),
+    "fund_name": timedelta(hours=1),
+    "fund_language": timedelta(days=7),
+    "fund_join": timedelta(days=7),
+    "fund_topup": timedelta(days=2),
+    "fund_same": timedelta(days=7),
+    "fund_entry": timedelta(days=7),
+    "fund_amount": timedelta(minutes=10),
+    "fund_menu": timedelta(days=30),
+    "fund_limit": timedelta(minutes=10),
+    "fund_leave": timedelta(days=1),
+    "fund_entries": timedelta(days=1),
 }
 # Several messages of saved items may be open at once; each keeps its own Undo all / Fix one.
 # Every coach nudge's "Stop coaching" and every evening check-in's Stop keep working too, so
 # stopping never says "expired".
-KEEP_OLDER = {"pick_item", "coach_opt_in", "evening"}
+KEEP_OLDER = {"pick_item", "coach_opt_in", "evening", "fund_menu"}
 
 
 def _aware(value: datetime) -> datetime:
@@ -114,6 +134,9 @@ def open_prompt(
     login_request_id: UUID | None = None,
     group_id: UUID | None = None,
     change_set_id: UUID | None = None,
+    fund_id: UUID | None = None,
+    fund_invite_id: UUID | None = None,
+    fund_topup_id: UUID | None = None,
 ) -> WhatsAppPrompt:
     """Open a choice; an older open card for the same purpose and record stops working."""
     now = datetime.now(UTC)
@@ -127,6 +150,7 @@ def open_prompt(
         stale = stale.where(
             WhatsAppPrompt.transaction_id.is_not_distinct_from(transaction_id),
             WhatsAppPrompt.commitment_id.is_not_distinct_from(commitment_id),
+            WhatsAppPrompt.fund_topup_id.is_not_distinct_from(fund_topup_id),
         )
     if purpose not in KEEP_OLDER:
         session.execute(stale.values(state="superseded"))
@@ -141,6 +165,9 @@ def open_prompt(
         login_request_id=login_request_id,
         group_id=group_id,
         change_set_id=change_set_id,
+        fund_id=fund_id,
+        fund_invite_id=fund_invite_id,
+        fund_topup_id=fund_topup_id,
         fingerprint=fingerprint,
         state="open",
         created_at=now,
@@ -244,6 +271,11 @@ ASKS: dict[str, tuple[str, str, timedelta]] = {
     "evening_opt_in": ("evening", "noevening", timedelta(minutes=30)),
     "first_evening": ("addnow", "noevening", timedelta(hours=12)),
     "evening": ("addnow", "nothing", timedelta(hours=12)),
+    # The Home Fund: someone at home may type "ok" to the invitation instead of tapping Join.
+    "fund_join": ("fundjoin", "funddecline", timedelta(days=1)),
+    "fund_same": ("fundsame", "fundboth", timedelta(hours=12)),
+    "fund_entry": ("yes", "no", timedelta(hours=12)),
+    "fund_leave": ("fundclose", "fundstay", timedelta(minutes=30)),
 }
 
 

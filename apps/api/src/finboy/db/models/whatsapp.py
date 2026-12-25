@@ -227,7 +227,10 @@ class WhatsAppEveningSend(Base):
     __tablename__ = "whatsapp_evening_sends"
     __table_args__ = (
         UniqueConstraint("binding_id", "day"),
-        CheckConstraint("kind IN ('evening','weekly','first','fund_low','fund_week')", name="kind"),
+        CheckConstraint(
+            "kind IN ('evening','weekly','first','fund_joined','fund_low','fund_week')",
+            name="kind",
+        ),
         CheckConstraint("via IN ('message','template')", name="via"),
         CheckConstraint("state IN ('sending','sent','failed','unknown')", name="state"),
         CheckConstraint("provider_status IN ('sent','delivered','read','failed')", name="status"),

@@ -33,6 +33,7 @@ from finboy.services.whatsapp import (
     autopay,
     capture,
     documents,
+    fund,
     pilot,
     premium,
     prompts,
@@ -348,6 +349,14 @@ def process_question(
                         conversation.send(conversation.words.EXPIRED), "prompt_expired"
                     )
                 )
+                receipts.finish(session, receipt_id, error=error)
+                return
+            # The Home Fund: an invited person joins before any sign-up or plan is looked at
+            # (docs/home-fund-round/contract.md).
+            about_fund = fund.route(conversation, purpose)
+            if about_fund is not None:
+                error = about_fund(conversation)
+                fund.after(conversation, binding_id)
                 receipts.finish(session, receipt_id, error=error)
                 return
             if (

@@ -134,12 +134,13 @@ def is_self_serve(session: Session, user_id: UUID) -> bool:
     return row is not None and row.joined_via is not None and row.deleted_at is None
 
 
-def agree(session: Session, settings: Settings, user: User) -> bool:
-    """Record a pending household's agreement if there is still room; False when full."""
+def agree(session: Session, settings: Settings, user: User, *, invited: bool = False) -> bool:
+    """Record a pending household's agreement if there is still room; False when full. Someone
+    `invited` to a Home Fund can always join (docs/home-fund-round/contract.md)."""
     if user.consented_at is not None:
         return True
     lock_signups(session)
-    if not signup_open(session, settings):
+    if not invited and not signup_open(session, settings):
         return False
     user.consented_at = datetime.now(UTC)
     return True

@@ -103,7 +103,9 @@ def test_the_new_button_fits_whatsapps_twenty_characters(words) -> None:
 def test_the_trial_card_follows_one_new_entry(monkeypatch, made, after, free, entered, sent):
     calls: list[dict] = []
     monkeypatch.setattr(
-        premium, "awaiting_trial", lambda _c: SimpleNamespace(can_pay=lambda _now: True)
+        premium,
+        "awaiting_trial",
+        lambda _c: SimpleNamespace(can_pay=lambda _now: True, pays_home=False),
     )
     monkeypatch.setattr(premium, "can_offer", lambda _c: True)
     monkeypatch.setattr(premium, "entries_made", lambda _c: made)

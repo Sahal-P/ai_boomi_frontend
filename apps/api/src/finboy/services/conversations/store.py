@@ -23,6 +23,7 @@ from finboy.db.models.conversations import ConversationMessage
 from finboy.db.models.core import User
 from finboy.services.accounts.login import read_code
 from finboy.services.conversations import r2
+from finboy.services.funds.members import read_code as read_invitation
 from finboy.services.whatsapp.events import InboundQuestion
 from finboy.services.whatsapp.meta import DownloadedMedia
 from finboy.services.whatsapp.prompts import parse
@@ -36,12 +37,15 @@ LIMIT = 4096
 
 
 def clean(text: str | None) -> str | None:
-    """Ready to keep: a login code becomes "[login code]"; UPI IDs and account, card, reference
-    and phone numbers are masked. Amounts, names and words stay as they were written."""
+    """Ready to keep: a login code becomes "[login code]" and a Home Fund invitation's code goes
+    too; UPI IDs and account, card, reference and phone numbers are masked. Amounts, names and
+    words stay as they were written."""
     if not text or not text.strip():
         return None
     if read_code(text) is not None:
         return "[login code]"
+    if "fund" in text.casefold() and read_invitation(text) is not None:
+        return "[Home Fund invitation]"
     return mask(UPI_ID.sub("[UPI ID]", text))[:LIMIT]
 
 

@@ -138,7 +138,28 @@ def remove(session: Session, topup: FundTopup) -> None:
     session.flush()
 
 
+def undo(session: Session, seat: Seat, topup: FundTopup) -> None:
+    """It wasn't money for the fund after all, so this person's own entry for it counts again:
+    family money that went out, or other money that came in."""
+    entry = topup.sent_entry_id if seat.role == "payer" else topup.received_entry_id
+    remove(session, topup)
+    row = session.get(Transaction, entry) if entry is not None else None
+    if row is not None and row.user_id == seat.me.user_id and row.kind == "transfer":
+        out = row.direction == "out"
+        correct_transaction(
+            session,
+            user_id=seat.me.user_id,
+            transaction_id=row.id,
+            kind="purchase" if out else "income_other",
+            category="remittance" if out else "other_income",
+            reason="home_fund",
+        )
+
+
 def restore(session: Session, seat: Seat, topup: FundTopup) -> None:
+    entry = topup.sent_entry_id if seat.role == "payer" else topup.received_entry_id
+    if entry is not None:
+        mark_transfer(session, seat.me.user_id, entry, reason="home_fund")
     _counted(seat, topup)
     session.flush()
 

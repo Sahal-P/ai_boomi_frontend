@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from finboy.core.clock import now_ist
 from finboy.core.config import LOCAL_USER_ID, Settings
 from finboy.db.models.mail import ImportRun, MailConnection
+from finboy.services.funds import topups
 from finboy.services.imports.locking import import_lock
 from finboy.services.ingestion.pipeline import InboundMessage, IngestionStats, ingest_messages
 from finboy.services.mail.fetch import fetch_messages
@@ -87,6 +88,10 @@ def create_run(
     audit(session, "import.started", "import", run.id, user_id=user_id, mode=mode)
     session.commit()
     return run
+
+
+# Entries a household makes itself: the chat asks whether they are Home Fund money.
+ASKED_ABOUT = {"whatsapp_image", "whatsapp_voice", "manual_entry"}
 
 
 def run_import(
@@ -207,6 +212,8 @@ def run_import(
                 if run is None:
                     return
                 run.status = "completed"
+                if run.mode not in ASKED_ABOUT:
+                    topups.settle(session, owner)  # money already in their Home Fund counts once
                 run.outcome_detail = "partial" if run.failed or run.truncated else "complete"
                 run.finished_at = now_ist()
                 if run.mail_connection_id and not run.retry_source_ids:

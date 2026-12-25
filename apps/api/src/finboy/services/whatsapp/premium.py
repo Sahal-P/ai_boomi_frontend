@@ -111,7 +111,7 @@ def diary_paused(session: Session, settings: Settings, user_id: UUID) -> bool:
     if not settings.billing_enabled:
         return False
     plan = plans.plan_for(session, settings, user_id)
-    if plan.state != "free":
+    if plan.state != "free" or plan.at_home:
         return False
     if plan.awaiting_trial:
         free = settings.whatsapp_trial_free_entries
@@ -168,6 +168,8 @@ def paused_diary_plan(conversation: Conversation) -> plans.Plan | None:
     if not conversation.self_serve or not conversation.settings.billing_enabled:
         return None
     plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    if plan.at_home:
+        return None  # a Home Fund's family is never stopped by a plan
     if plan.state != "free" or (plan.awaiting_trial and free_message(conversation)):
         return None
     return plan if plan.trial_requires_setup or diary_gate_enabled(conversation) else None
@@ -197,6 +199,10 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
             date = plan.next_charge_on.strftime("%d/%m/%Y")
             return conversation.done(conversation.send(words.AUTOPAY_SET.format(date=date)))
         return conversation.done(conversation.send(words.AUTOPAY_ON))
+    if plan.at_home:
+        return conversation.done(conversation.send(words.AUTOPAY_INCLUDED))
+    if plan.pays_home and (card := _fund_card(conversation)) is not None:
+        return card
     if not can_offer(conversation) or not plan.can_pay(now):
         return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
     trial_ended = paused is not None and plan.paid_through is None
@@ -223,6 +229,16 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
     return conversation.done(sent)
 
 
+def _fund_card(conversation: Conversation) -> str | None:
+    """Someone who pays for a Home Fund is offered that, which includes Premium, not ₹99."""
+    from finboy.services.whatsapp import fund, fund_pay
+
+    seat = fund.seat_of(conversation)
+    if seat is None or not fund_pay.on_sale(conversation.settings):
+        return None
+    return fund_pay.start_card(conversation, seat)
+
+
 def _waiting_line(conversation: Conversation) -> str:
     """Why the diary of a household waiting to start its trial didn't take this message: its free
     entries are used, or a photo waits for the trial while typed and spoken entries are free.
@@ -243,8 +259,10 @@ def invite(conversation: Conversation) -> bool:
     corrected later isn't a new one. Returns whether it took that slot, so the evening
     check-in's offer takes the next one (docs/day-two-round/contract.md)."""
     plan = awaiting_trial(conversation)
-    if plan is None or not (
-        conversation.saved and conversation.entered and can_offer(conversation)
+    if (
+        plan is None
+        or plan.pays_home  # the Home Fund's own card is theirs
+        or not (conversation.saved and conversation.entered and can_offer(conversation))
     ):
         return False
     session, words, settings = conversation.session, conversation.words, conversation.settings
@@ -273,7 +291,20 @@ def invite(conversation: Conversation) -> bool:
 
 
 def refuse(conversation: Conversation, reply: str) -> str | None:
-    """The Free plan's answer to a Premium feature; the receipt records `premium_required`."""
+    """The Free plan's answer to a Premium feature; the receipt records `premium_required`.
+    Someone at home in a Home Fund is only asked to type it: no price and no reason."""
+    from finboy.services.whatsapp import fund, fund_pay
+
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    if plan.at_home:
+        fw = fund.words(conversation)
+        text = {"PREMIUM_PHOTO": fw.TYPE_PHOTO, "PREMIUM_STATEMENT": fw.TYPE_FILE}.get(
+            reply, fw.TYPE_VOICE
+        )
+        return conversation.done(conversation.send(text), "premium_required")
+    seat = fund.seat_of(conversation) if plan.pays_home else None
+    if seat is not None and fund_pay.on_sale(conversation.settings):
+        return fund_pay.start_card(conversation, seat)
     text = getattr(conversation.words, reply).format(link=pay_link(conversation))
     return conversation.done(conversation.send(text), "premium_required")
 
@@ -307,6 +338,8 @@ def nudge(conversation: Conversation) -> None:
     session.rollback()
     now = datetime.now(UTC)
     plan = plans.plan_for(session, conversation.settings, user_id, now)
+    if plan.at_home or (plan.pays_home and plan.product != "home_fund"):
+        return  # nobody at home hears about a plan, and a payer has the Home Fund's own card
     if plan.state == "free" and (plan.trial_requires_setup or diary_gate_enabled(conversation)):
         return
     due = stage(plan, now)

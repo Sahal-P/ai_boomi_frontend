@@ -208,6 +208,16 @@ def open_invites(session: Session, fund_id: UUID) -> list[FundInvite]:
     )
 
 
+def invited_language(session: Session, fund_id: UUID) -> str | None:
+    """The language the last invitation was written in, whatever became of it."""
+    return session.scalar(
+        select(FundInvite.language)
+        .where(FundInvite.fund_id == fund_id)
+        .order_by(FundInvite.created_at.desc())
+        .limit(1)
+    )
+
+
 def cancel_invites(session: Session, fund_id: UUID) -> int:
     now = datetime.now(UTC)
     done = session.execute(

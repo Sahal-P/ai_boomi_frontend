@@ -22,11 +22,20 @@ GREETING = re.compile(
 )
 
 
+# "Home Fund" is the feature's own name, and an invitation's first message is FinBoy's line: a
+# Malayalam speaker who sends either still reads Malayalam (docs/home-fund-round/contract.md).
+HOME_FUND = re.compile(
+    r"^\s*(?:hi\s+finboy[\s,.!]*)?(?:join\s+)?home\s*fund(?:\s+[a-z0-9]{5}-[a-z0-9]{5})?"
+    r"\s*[.!?]*\s*$",
+    re.IGNORECASE,
+)
+
+
 def written_language(question: InboundQuestion) -> Language | None:
     """The language of a message the person typed, or None when it shows none."""
     text = question.text or ""
     # Latin commands (STOP, hindi) are single words and show nothing; बंद or നിർത്തുക shows a script.
-    if question.kind != "text" or GREETING.match(text):
+    if question.kind != "text" or GREETING.match(text) or HOME_FUND.match(text):
         return None
     if login.read_code(text) is not None:
         return None  # the English line FinBoy prefills for signing in

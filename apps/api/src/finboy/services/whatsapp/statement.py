@@ -190,6 +190,8 @@ class Statement:
     date_month: int | None = None
     # A bare amount ("20") waiting for what it was for (docs/whatsapp.md, "Missing amounts").
     needs_item: bool = False
+    # Kept out of the Home Fund: the person at home said "personal" (docs/home-fund-round).
+    private: bool = False
 
 
 # Words that make a short entry money received rather than spent.
