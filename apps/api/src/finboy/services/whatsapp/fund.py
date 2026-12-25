@@ -392,11 +392,15 @@ def language_choice(conversation: Conversation, prompt: WhatsAppPrompt, choice: 
     return _invitation(conversation, seat, choice.removeprefix("fundlang"))
 
 
+def join_link(number: str, code: str) -> str:
+    """Opens a chat with FinBoy, with the invitation's code ready to send."""
+    return f"https://wa.me/{number}?text=" + quote(f"{JOIN_TEXT} {code}", safe="")
+
+
 def share_link(number: str, language: str, code: str) -> str:
-    """Opens WhatsApp's own contact list with the invitation ready to send. The link inside it
-    opens a chat with FinBoy, with the code ready to send."""
-    join = f"https://wa.me/{number}?text=" + quote(f"{JOIN_TEXT} {code}", safe="")
-    return "https://wa.me/?text=" + quote(WORDS[language].invitation(join), safe="")
+    """Opens WhatsApp's own contact list with the invitation ready to send."""
+    text = WORDS[language].invitation(join_link(number, code))
+    return "https://wa.me/?text=" + quote(text, safe="")
 
 
 def _invitation(conversation: Conversation, seat: Seat, language: str) -> str | None:

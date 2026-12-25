@@ -11,6 +11,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST, today_ist
+from finboy.db.models.funds import Fund, FundMember
 from finboy.db.models.ledger import (
     Category,
     Commitment,
@@ -117,6 +118,9 @@ class TransactionView(BaseModel):
     merged_into_id: UUID | None = None
     dataset: Literal["household", "demo", "quarantined"] = "household"
     personal_category: PersonalCategoryRef | None = None
+    # At home in a Home Fund: whether it was paid from the fund. Null for anything else, and for
+    # entries from before they joined (docs/home-fund-round/contract.md).
+    home_fund: Literal["paid", "private"] | None = None
     source_modes: list[
         Literal[
             "gmail",
@@ -543,6 +547,32 @@ def commitment_view(
     return result
 
 
+def _fund_at_home(session: Session, user_id: UUID) -> tuple[UUID, date] | None:
+    """The open Home Fund this household spends, and the day it joined."""
+    found = session.execute(
+        select(Fund.id, FundMember.joined_at)
+        .join(FundMember, FundMember.fund_id == Fund.id)
+        .where(
+            FundMember.user_id == user_id,
+            FundMember.role == "home",
+            FundMember.left_at.is_(None),
+            Fund.closed_at.is_(None),
+        )
+    ).first()
+    return (found[0], found[1].astimezone(IST).date()) if found is not None else None
+
+
+def _paid_from(row: Transaction, fund_id: UUID, joined: date) -> Literal["paid", "private"] | None:
+    spending = row.kind in {"refund", "reversal"} or (
+        row.direction == "out" and row.kind != "transfer"
+    )
+    if row.status != "confirmed" or not spending or row.occurred_at is None:
+        return None
+    if row.fund_id == fund_id:
+        return "paid"
+    return "private" if row.occurred_at.astimezone(IST).date() >= joined else None
+
+
 def transaction_views(
     session: Session, rows: Sequence[Transaction], *, user_id: UUID
 ) -> list[TransactionView]:
@@ -573,9 +603,12 @@ def transaction_views(
         if named
         else {}
     )
+    fund = _fund_at_home(session, user_id)
     result = []
     for row in rows:
         item = transaction_view(row)
+        if fund is not None:
+            item.home_fund = _paid_from(row, *fund)
         if row.personal_category_id is not None:
             item.personal_category = personal.get(row.personal_category_id)
         pairs = [

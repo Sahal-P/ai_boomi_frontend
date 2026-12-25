@@ -41,6 +41,7 @@ from finboy.services.accounts.households import (
     signup_open,
 )
 from finboy.services.billing.views import PlanView, plan_view
+from finboy.services.funds import members
 from finboy.services.mail.security import decrypt, encrypt
 
 router = APIRouter(prefix="/auth", tags=["household access"])
@@ -80,6 +81,13 @@ class SignInOptions(BaseModel):
     gmail: bool
 
 
+class HomeFundAccess(BaseModel):
+    """Their side of an open fund, and whether FinBoy may bring the Home Fund up by itself."""
+
+    role: Literal["payer", "home"] | None
+    offered: bool
+
+
 class SessionView(BaseModel):
     required: bool
     authenticated: bool
@@ -95,6 +103,8 @@ class SessionView(BaseModel):
     coach: bool = False
     # A household's own categories (docs/personal-categories/contract.md); off until released.
     personal_categories: bool = False
+    # The Home Fund (docs/home-fund-round/contract.md); null until released.
+    home_fund: HomeFundAccess | None = None
 
 
 class Started(BaseModel):
@@ -145,11 +155,16 @@ def session_view(request: Request, session: DB) -> SessionView:
     except AccessError, SQLAlchemyError:
         session.rollback()
         user_id = None
-    plan = None
+    plan = home_fund = None
     try:
         open_now = signup_open(session, settings)
         household = _household(session, settings, user_id) if user_id else None
         plan = plan_view(session, settings, user_id) if user_id else None
+        if user_id and settings.home_fund_enabled:
+            seat = members.seat(session, user_id)
+            home_fund = HomeFundAccess(
+                role=seat.role if seat else None, offered=settings.home_fund_mentioned
+            )
     except SQLAlchemyError:
         # The sign-in page still works while the database is briefly unavailable.
         session.rollback()
@@ -177,6 +192,7 @@ def session_view(request: Request, session: DB) -> SessionView:
         advisor=settings.advisor_enabled,
         coach=settings.coach_active,
         personal_categories=settings.personal_categories_enabled,
+        home_fund=home_fund,
     )
 
 

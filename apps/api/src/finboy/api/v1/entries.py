@@ -57,6 +57,8 @@ class EntrySave(BaseModel):
     day: date | None = None
     due_date: date | None = None
     label: str | None = Field(default=None, min_length=1, max_length=60)
+    # At home in a Home Fund: not paid from it, and the other person never sees it.
+    private: bool = False
 
     @model_validator(mode="after")
     def dates_make_sense(self) -> EntrySave:
@@ -143,6 +145,7 @@ def save(
             category=body.category,
         ),
         received_at=now,
+        private=body.private,
     )
     if result.outcome == "busy":
         return error_response(
