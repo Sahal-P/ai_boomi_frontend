@@ -206,6 +206,7 @@ class HouseholdDetail(HouseholdRow):
     messages: MessageState
     # Self-serve households only; the owner and pilots were added by hand.
     journey: Journey | None = None
+    home_fund_on: bool = False  # so "not in one" can be told from "switched off"
     fund: FundSummary | None = None  # its Home Fund, or the last one it was in
     actions: list[Action]
 
@@ -349,6 +350,8 @@ class GrowthTrialSetup(BaseModel):
 class GrowthFunds(BaseModel):
     """Home Funds started in the period and how far they have come (docs/home-fund-round)."""
 
+    page_opened: int  # visits to the Home Fund's public pages, and WhatsApp taps there
+    page_tapped: int
     started: int
     joined: int  # both people are in
     four_weeks_over: int  # of `joined`, those that were together four weeks ago

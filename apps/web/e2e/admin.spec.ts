@@ -342,3 +342,67 @@ test("admin pages are never framed, cached or indexed", async ({ request }) => {
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /admin");
   expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/admin");
 });
+
+test.describe("Home Fund", () => {
+  test.use({ scenario: { admin: { fund: "joined" } } });
+
+  test("the panel says who is in it and in what state, never what is in it", async ({ page }) => {
+    await page.goto(`/admin/households?selected=${adminIds.family}`);
+    const block = page.getByRole("region", { name: "Home Fund" });
+    await expect(block).toContainText("Both can see it.");
+    await expect(block).toContainText("Sends the money");
+    await expect(block).toContainText("from the website");
+    await expect(block).toContainText("Totals and categories");
+    expect(await block.innerText()).not.toMatch(/₹|\bleft\b|balance/i);
+    // The other person's page is one tap away, and has no pay link for someone who never pays.
+    await block.getByRole("link", { name: "Leela" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Leela" })).toBeVisible();
+    await expect(page.getByText("Included in their Home Fund")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Home Fund" })).toContainText("At home");
+    await page.goto(`/admin/households?selected=${adminIds.pilot}`);
+    await expect(page.getByRole("region", { name: "Home Fund" })).toContainText("Not in a Home Fund");
+  });
+
+  test("include it free, then close it, each confirmed and in the audit log", async ({ page }) => {
+    await page.goto(`/admin/households?selected=${adminIds.family}`);
+    const block = page.getByRole("region", { name: "Home Fund" });
+    await block.getByRole("button", { name: "Include free" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("at no charge");
+    await dialog.getByRole("button", { name: "Include free" }).click();
+    await expect(block).toContainText("An admin included it");
+    await block.getByRole("button", { name: "Close fund" }).click();
+    await expect(dialog).toContainText("AutoPay is cancelled");
+    await dialog.getByRole("button", { name: "Close fund" }).click();
+    await expect(block).toContainText("An admin closed it");
+    await expect(block.getByRole("button")).toHaveCount(0);
+    await page.goto("/admin/audit");
+    await expect(page.getByText("Closed a Home Fund")).toBeVisible();
+    await expect(page.getByText(/now free/)).toBeVisible();
+  });
+
+  test("Growth shows how far funds come and where senders are from", async ({ page }) => {
+    await page.goto("/admin/growth");
+    const funds = page.getByRole("region", { name: "Home Fund" });
+    await expect(funds.getByRole("listitem").filter({ hasText: "Both people joined" })).toContainText("61% of the step before");
+    await expect(funds).toContainText("3 of the 5 families");
+    await expect(funds).toContainText("opened 212 times");
+    await page.getByRole("button", { name: "12 months" }).click();
+    await expect(funds).toContainText("Nobody started a Home Fund in these 12 months.");
+  });
+});
+
+test.describe("Home Fund waiting for someone", () => {
+  test.use({ scenario: { admin: { fund: "waiting" } } });
+
+  test("an open invitation can be cancelled", async ({ page }) => {
+    await page.goto(`/admin/households?selected=${adminIds.family}`);
+    const block = page.getByRole("region", { name: "Home Fund" });
+    await expect(block).toContainText("The other person hasn't joined.");
+    await expect(block).toContainText("Open until");
+    await block.getByRole("button", { name: "Cancel invitation" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation" }).click();
+    await expect(block).toContainText("no invitation works any more");
+    await expect(block.getByRole("button", { name: "Cancel invitation" })).toHaveCount(0);
+  });
+});

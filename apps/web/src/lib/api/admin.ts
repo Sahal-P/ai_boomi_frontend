@@ -24,12 +24,31 @@ export const KINDS = ["owner", "pilot", "self_serve", "pending", "former_pilot"]
 export const STATUSES = ["active", "suspended", "deleted"] as const;
 export const PLAN_STATES = ["included", "trial", "active", "grace", "free"] as const;
 export const PAYMENT_STATUSES = ["started", "scheduled", "pending", "paid", "failed", "abandoned"] as const;
-export const ACTIONS = ["sign_out", "suspend", "restore", "erase", "premium", "autopay_cancel", "pay_link"] as const;
+// What an admin may do about a household's Home Fund (docs/home-fund-round/contract.md).
+const FUND_ACTION_NAMES = [
+  "fund_invites_cancel",
+  "fund_include",
+  "fund_exclude",
+  "fund_member_remove",
+  "fund_close",
+] as const;
+export const ACTIONS = [
+  "sign_out",
+  "suspend",
+  "restore",
+  "erase",
+  "premium",
+  "autopay_cancel",
+  "pay_link",
+  ...FUND_ACTION_NAMES,
+] as const;
 export type Kind = (typeof KINDS)[number];
 export type HouseholdStatus = (typeof STATUSES)[number];
 export type PlanState = (typeof PLAN_STATES)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type HouseholdAction = (typeof ACTIONS)[number];
+export type FundAction = (typeof FUND_ACTION_NAMES)[number];
+export const FUND_ACTIONS: readonly HouseholdAction[] = FUND_ACTION_NAMES;
 
 const adminSessionSchema = z.object({ email: z.string().max(254), must_change_password: z.boolean() });
 export type AdminSession = z.infer<typeof adminSessionSchema>;
@@ -96,6 +115,40 @@ const journeySchema = z.object({
 });
 export type Journey = z.infer<typeof journeySchema>;
 
+// A household's Home Fund: who, when and in what state. The API has no field for an amount, a
+// balance, a category or an entry, and this schema would drop one.
+const fundRole = z.enum(["payer", "home"]);
+const adminFundSchema = z.object({
+  role: fundRole,
+  state: z.enum(["waiting", "preview", "trial", "active", "grace", "paused", "included", "closed"]),
+  source: z.enum(["chat", "page", "offer"]),
+  started_at: instant,
+  closed_at: instant.nullable(),
+  closed_by: z.enum(["payer", "home", "admin"]).nullable(),
+  free: z.boolean(),
+  people: z
+    .array(
+      z.object({
+        household_id: id,
+        short_id: shortId,
+        name,
+        role: fundRole,
+        joined_at: instant,
+        left_at: instant.nullable(),
+      }),
+    )
+    .max(2),
+  invites: z
+    .array(z.object({ state: z.enum(["open", "used", "expired", "cancelled"]), created_at: instant, until: instant }))
+    .max(5), // newest first
+  shares_categories: z.boolean().nullable(),
+  shares_entries: z.boolean().nullable(),
+  low_messages: z.boolean(),
+  weekly_messages: z.boolean(),
+  last_weekly_at: instant.nullable(),
+});
+export type AdminFund = z.infer<typeof adminFundSchema>;
+
 const householdDetailSchema = householdRowSchema.extend({
   suspended_at: instant.nullable(),
   deleted_at: instant.nullable(),
@@ -113,6 +166,9 @@ const householdDetailSchema = householdRowSchema.extend({
     renewal: z.enum(["manual", "autopay", "off"]).nullable(),
     next_charge_on: z.iso.date().nullable(),
     grace_until: instant.nullable(),
+    // The Home Fund plan, or a place in one someone else pays for; absent from older APIs.
+    product: z.enum(["premium", "home_fund"]).default("premium"),
+    at_home: z.boolean().default(false),
   }),
   payments: z.array(paymentSchema),
   usage: z.object({ ai: count, voice: count, ai_limit: count, voice_limit: count }),
@@ -156,6 +212,9 @@ const householdDetailSchema = householdRowSchema.extend({
   messages: z.object({ kept_from: instant.nullable(), declined_at: instant.nullable(), count }).optional(),
   // How a self-serve household came in (docs/ad-journey-round/contract.md); absent from older APIs.
   journey: journeySchema.nullable().optional(),
+  // Its Home Fund, or the last one it was in. Absent while the feature is off, and from older APIs.
+  home_fund_on: z.boolean().default(false),
+  fund: adminFundSchema.nullable().optional(),
   actions: z.array(z.enum(ACTIONS)),
 });
 export type HouseholdDetail = z.infer<typeof householdDetailSchema>;
@@ -316,6 +375,21 @@ const growthSchema = z.object({
     })
     .nullable()
     .default(null),
+  // While the Home Fund is on (docs/home-fund-round/contract.md): counts only.
+  funds: z
+    .object({
+      page_opened: count,
+      page_tapped: count,
+      started: count,
+      joined: count,
+      four_weeks_over: count,
+      still_logging: count,
+      set_up: count,
+      paid: count,
+      payers_from: z.partialRecord(z.enum(["page", "chat", "offer", "invitation"]), count),
+    })
+    .nullable()
+    .default(null),
   cohorts: z.array(z.object({ start: calendarDay, households: count, active: z.array(count).max(13) })).max(13),
 });
 export type Growth = z.infer<typeof growthSchema>;
@@ -323,6 +397,7 @@ export type GrowthPoint = Growth["points"][number];
 export type GrowthCohort = Growth["cohorts"][number];
 export type GrowthFunnel = Growth["funnel"];
 export type GrowthTrialSetup = NonNullable<Growth["trial_setup"]>;
+export type GrowthFunds = NonNullable<Growth["funds"]>;
 
 const overviewSchema = z.object({
   billing_enabled: z.boolean(),
@@ -453,6 +528,16 @@ export const getHousehold = async (householdId: string, signal?: AbortSignal) =>
 export type SimpleAction = "sign-out" | "suspend" | "restore" | "autopay/cancel";
 export const actOnHousehold = async (householdId: string, action: SimpleAction) =>
   requestJson(`${ADMIN}/households/${segment(householdId)}/${action}`, householdDetailSchema, post());
+const FUND_PATHS: Record<FundAction, string> = {
+  fund_invites_cancel: "cancel-invites",
+  fund_member_remove: "remove",
+  fund_close: "close",
+  fund_include: "include",
+  fund_exclude: "exclude",
+};
+export const actOnFund = async (householdId: string, action: FundAction) =>
+  requestJson(`${ADMIN}/households/${segment(householdId)}/fund/${FUND_PATHS[action]}`, householdDetailSchema, post());
+export const isFundAction = (action: HouseholdAction): action is FundAction => action in FUND_PATHS;
 export const grantPremium = async (householdId: string, days: number) =>
   requestJson(`${ADMIN}/households/${segment(householdId)}/premium`, householdDetailSchema, post({ days }));
 export const createPayLink = async (householdId: string) =>

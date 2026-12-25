@@ -18,10 +18,13 @@ import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { actionLabels } from "@/lib/admin-labels";
 import {
+  actOnFund,
   actOnHousehold,
   createPayLink,
   eraseHousehold,
+  FUND_ACTIONS,
   grantPremium,
+  isFundAction,
   type HouseholdAction,
   type HouseholdDetail,
   type SimpleAction,
@@ -29,6 +32,7 @@ import {
 
 // The order buttons appear in; the API decides which are allowed for this household.
 const ORDER: HouseholdAction[] = ["sign_out", "suspend", "restore", "premium", "pay_link", "autopay_cancel", "erase"];
+const GROUPS: Record<"household" | "fund", readonly HouseholdAction[]> = { household: ORDER, fund: FUND_ACTIONS };
 const PATHS: Partial<Record<HouseholdAction, SimpleAction>> = {
   sign_out: "sign-out",
   suspend: "suspend",
@@ -57,6 +61,9 @@ const ERASE_BODY: Record<HouseholdDetail["kind"], string> = {
   owner: "",
   former_pilot: "",
 };
+
+const FUND_ENDS =
+  "The fund closes for both people and its AutoPay is cancelled. Neither sees the other's side any more, and each keeps their own records. This can't be undone, but they can start a new fund.";
 
 /** The household as an admin knows it: its name, else its short ID. */
 const who = (detail: HouseholdDetail) => detail.name ?? detail.short_id;
@@ -116,9 +123,52 @@ const COPY: Record<HouseholdAction, Copy> = {
     failure: "AutoPay wasn't turned off",
     destructive: true,
   },
+  fund_invites_cancel: {
+    title: "Cancel the invitation?",
+    body: () => "The link they sent stops working now. They can send a new one from FinBoy whenever they like.",
+    confirm: "Cancel invitation",
+    busy: "Cancelling…",
+    done: "Invitation cancelled.",
+    failure: "The invitation wasn't cancelled",
+  },
+  fund_include: {
+    title: "Include this Home Fund free?",
+    body: () => "Both people keep it and Premium at no charge, for as long as it's included. If the sender set up AutoPay for it, that is cancelled first.",
+    confirm: "Include free",
+    busy: "Including…",
+    done: "Home Fund included free.",
+    failure: "The Home Fund wasn't included",
+  },
+  fund_exclude: {
+    title: "Stop including it free?",
+    body: () => "The usual rules apply again: the sender's side waits for AutoPay when the free look is over. The family isn't told.",
+    confirm: "Stop including",
+    busy: "Saving…",
+    done: "Home Fund no longer included free.",
+    failure: "The Home Fund wasn't changed",
+  },
+  fund_member_remove: {
+    title: "Remove this household from its Home Fund?",
+    body: (detail) => `This is the same as ${who(detail)} leaving. ${FUND_ENDS}`,
+    confirm: "Remove",
+    busy: "Removing…",
+    done: "Removed from the Home Fund.",
+    failure: "The household wasn't removed",
+    destructive: true,
+  },
+  fund_close: {
+    title: "Close this Home Fund?",
+    body: () => FUND_ENDS,
+    confirm: "Close fund",
+    busy: "Closing…",
+    done: "Home Fund closed.",
+    failure: "The Home Fund wasn't closed",
+    destructive: true,
+  },
   erase: {
     title: "Erase this household?",
-    body: (detail) => `${ERASE_BODY[detail.kind]} This can't be undone.`,
+    body: (detail) =>
+      `${ERASE_BODY[detail.kind]}${detail.fund && detail.fund.state !== "closed" ? " Their Home Fund closes for both people." : ""} This can't be undone.`,
     confirm: "Erase",
     busy: "Erasing…",
     done: "Household erased.",
@@ -128,16 +178,19 @@ const COPY: Record<HouseholdAction, Copy> = {
   },
 };
 
-/** What an admin may do to one household, each behind a confirmation that waits for the server. */
+/** What an admin may do to one household, or to its Home Fund, each behind a confirmation that
+ * waits for the server. */
 export function HouseholdActions({
   detail,
+  only,
   onUpdated,
   onErased,
   announce,
 }: {
   detail: HouseholdDetail;
+  only: "household" | "fund";
   onUpdated: (next: HouseholdDetail) => void;
-  onErased: () => void;
+  onErased?: () => void;
   announce: (message: string) => void;
 }) {
   const ids = useId();
@@ -147,7 +200,7 @@ export function HouseholdActions({
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const action = useAction();
-  const allowed = ORDER.filter((name) => detail.actions.includes(name));
+  const allowed = GROUPS[only].filter((name) => detail.actions.includes(name));
   const copy = open ? COPY[open] : null;
   const dayCount = Number(days);
   const daysValid = /^\d{1,3}$/.test(days) && dayCount >= 1 && dayCount <= 366;
@@ -178,9 +231,11 @@ export function HouseholdActions({
         setLink((await createPayLink(detail.id)).url);
       } else if (name === "erase") {
         await eraseHousehold(detail.id, typed.trim().toLowerCase());
-        onErased();
+        onErased?.();
       } else if (name === "premium") {
         onUpdated(await grantPremium(detail.id, dayCount));
+      } else if (isFundAction(name)) {
+        onUpdated(await actOnFund(detail.id, name));
       } else {
         const path = PATHS[name];
         if (path) onUpdated(await actOnHousehold(detail.id, path));
@@ -219,7 +274,7 @@ export function HouseholdActions({
           <Button
             key={name}
             size="sm"
-            variant={name === "erase" ? "destructive" : "outline"}
+            variant={name === "erase" || name === "fund_close" ? "destructive" : "outline"}
             onClick={() => start(name)}
           >
             {actionLabels[name]}

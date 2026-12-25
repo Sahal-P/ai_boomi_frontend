@@ -16,6 +16,7 @@ from finboy.db.models.billing import BillingPayment, Subscription
 from finboy.db.models.core import User
 from finboy.db.models.funds import Fund, FundInvite, FundMember
 from finboy.db.models.ledger import Transaction
+from finboy.db.models.visits import SignupVisit
 from finboy.services.admin.views import (
     FundInviteRow,
     FundPerson,
@@ -28,6 +29,7 @@ from finboy.services.funds import access, members
 
 INVITES = 5
 FOUR_WEEKS = timedelta(days=28)
+PAGES = ("/home-fund", "/ml/home-fund")
 
 
 def summary(
@@ -167,7 +169,14 @@ def growth(session: Session, since: datetime, now: datetime) -> GrowthFunds:
     for source, payer_id, _, _, _, _, by_invitation, _ in rows:
         if payer_id is not None:
             came["invitation" if by_invitation else source] += 1
+    opened, tapped = session.execute(
+        select(func.count(), func.count(SignupVisit.tapped_at)).where(
+            SignupVisit.landing.in_(PAGES), SignupVisit.created_at >= since
+        )
+    ).one()
     return GrowthFunds(
+        page_opened=opened,
+        page_tapped=tapped,
         started=len(rows),
         joined=len(both),
         four_weeks_over=len(old),

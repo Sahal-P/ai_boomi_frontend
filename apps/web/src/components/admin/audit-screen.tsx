@@ -27,6 +27,7 @@ function details(row: AuditRow): string[] {
     if (key === "days") parts.push(`${value} ${value === 1 ? "day" : "days"}`);
     else if (key === "removed") parts.push(`${value} removed`);
     else if (key === "via" && typeof value === "string") parts.push(VIA[value] ?? readable(value));
+    else if (row.action === "fund_included" && key === "outcome") parts.push(value === "on" ? "now free" : "no longer free");
     else if ((key === "payment" || key === "admin") && typeof value === "string") parts.push(`${key} ${value.slice(0, 8)}`);
     else parts.push(`${readable(key)}: ${value}`);
   }

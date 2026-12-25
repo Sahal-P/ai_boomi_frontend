@@ -470,6 +470,7 @@ def detail(session: Session, settings: Settings, user_id: UUID, now: datetime) -
         else None,
         messages=messages.state(session, user_id),
         journey=_journey(session, user_id),
+        home_fund_on=settings.home_fund_enabled,
         fund=fund,
         actions=[
             *allowed(base.kind, base.status, plan, settings),

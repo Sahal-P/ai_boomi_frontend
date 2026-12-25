@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { count, Panel, RefreshButton, StatTile } from "@/components/admin/admin-bits";
 import { GrowthFunnel } from "@/components/admin/growth-funnel";
+import { FundGrowth } from "@/components/admin/fund-growth";
 import { TrialSetup } from "@/components/admin/trial-setup";
 import { RetentionGrid } from "@/components/admin/retention-grid";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -350,6 +351,14 @@ function GrowthBody({ data }: { data: Growth }) {
           description={`Households first sent Start My Free Trial in these ${words}, and how far each got.`}
         >
           <TrialSetup setup={data.trial_setup} words={words} />
+        </Panel>
+      )}
+      {data.funds && (
+        <Panel
+          title="Home Fund"
+          description={`Funds started in these ${words}, and how far each has come.`}
+        >
+          <FundGrowth funds={data.funds} words={words} />
         </Panel>
       )}
       {points.length > 0 && (

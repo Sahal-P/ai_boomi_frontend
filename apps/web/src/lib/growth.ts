@@ -83,7 +83,7 @@ export function rampStep(share: number): number {
 
 export type FunnelStep = { key: string; label: string; count: number; ofPrevious: string | null; ofOpened: string | null };
 
-function stepShares(steps: readonly (readonly [key: string, label: string, count: number])[]): FunnelStep[] {
+export function stepShares(steps: readonly (readonly [key: string, label: string, count: number])[]): FunnelStep[] {
   const whole = steps[0]?.[2] ?? 0;
   return steps.map(([key, label, value], index) => ({
     key,

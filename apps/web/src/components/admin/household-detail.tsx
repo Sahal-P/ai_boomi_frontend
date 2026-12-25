@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { CountTable, count, day, Facts, Meter, moment } from "@/components/admin/admin-bits";
 import { HouseholdActions } from "@/components/admin/household-actions";
+import { HouseholdFund } from "@/components/admin/household-fund";
 import { journeyFacts } from "@/components/admin/signup-sources";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { LoadingPanel, RefreshingLabel } from "@/components/feedback/states";
@@ -48,7 +49,15 @@ export function StatusBadge({ status }: { status: HouseholdDetail["status"] }) {
   return <Badge>{statusLabels.deleted}</Badge>;
 }
 
-function Body({ detail }: { detail: HouseholdDetail }) {
+function Body({
+  detail,
+  onUpdated,
+  announce,
+}: {
+  detail: HouseholdDetail;
+  onUpdated: (next: HouseholdDetail) => void;
+  announce: (message: string) => void;
+}) {
   const plan = detail.plan_detail;
   return (
     <div className="space-y-4">
@@ -97,7 +106,8 @@ function Body({ detail }: { detail: HouseholdDetail }) {
       <Part title="Plan">
         <Facts
           items={[
-            ["Plan", planLabels[plan.state]],
+            ["Plan", plan.at_home && plan.state === "included" ? "Included in their Home Fund" : planLabels[plan.state]],
+            ...(plan.product === "home_fund" ? ([["Pays for", "Home Fund"]] as [string, ReactNode][]) : []),
             ["Trial ends", day(plan.trial_ends_at)],
             ["Paid through", day(plan.paid_through)],
             ["Renewal", plan.renewal ? RENEWALS[plan.renewal] : "—"],
@@ -125,6 +135,16 @@ function Body({ detail }: { detail: HouseholdDetail }) {
           </ul>
         )}
       </Part>
+
+      {(detail.home_fund_on || detail.fund) && (
+        <Part title="Home Fund">
+          {detail.fund ? (
+            <HouseholdFund detail={detail} fund={detail.fund} onUpdated={onUpdated} announce={announce} />
+          ) : (
+            <p className="text-sm text-ink-soft">Not in a Home Fund, and hasn&apos;t been in one.</p>
+          )}
+        </Part>
+      )}
 
       <Part title="Today's use">
         <div className="space-y-3">
@@ -272,6 +292,10 @@ export function HouseholdDetailView({
 
   if (detail.status === "loading") return <LoadingPanel label="Loading the household…" />;
   const data = detail.data;
+  const updated = (next: HouseholdDetail) => {
+    detail.replace(next);
+    onChanged();
+  };
   return (
     <div className="space-y-4">
       {detail.error !== null && (
@@ -300,16 +324,8 @@ export function HouseholdDetailView({
             </div>
           </div>
           <RefreshingLabel active={detail.status === "refreshing"}>Updating…</RefreshingLabel>
-          <HouseholdActions
-            detail={data}
-            onUpdated={(next) => {
-              detail.replace(next);
-              onChanged();
-            }}
-            onErased={onErased}
-            announce={announce}
-          />
-          <Body detail={data} />
+          <HouseholdActions detail={data} only="household" onUpdated={updated} onErased={onErased} announce={announce} />
+          <Body detail={data} onUpdated={updated} announce={announce} />
         </>
       )}
     </div>

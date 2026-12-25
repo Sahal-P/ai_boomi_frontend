@@ -42,6 +42,11 @@ export const actionLabels: Record<HouseholdAction, string> = {
   premium: "Give Premium days",
   autopay_cancel: "Turn off AutoPay",
   pay_link: "Create pay link",
+  fund_invites_cancel: "Cancel invitation",
+  fund_include: "Include free",
+  fund_exclude: "Stop including free",
+  fund_member_remove: "Remove from fund",
+  fund_close: "Close fund",
 };
 
 export const languageLabels: Record<string, string> = { en: "English", hi: "Hindi", ml: "Malayalam" };
@@ -63,6 +68,10 @@ export const auditLabels: Record<string, string> = {
   premium_granted: "Gave Premium days",
   autopay_cancelled: "Turned off AutoPay",
   pay_link_created: "Created a pay link",
+  fund_invites_cancelled: "Cancelled a Home Fund invitation",
+  fund_member_removed: "Removed a household from its Home Fund",
+  fund_closed: "Closed a Home Fund",
+  fund_included: "Changed whether a Home Fund is included free",
   payment_reconciled: "Re-checked a payment with Razorpay",
   signups_tidied: "Tidied sign-ups",
   messages_viewed: "Read a household's messages",
@@ -107,6 +116,8 @@ export const flagLabels: Record<string, string> = {
   evening_checkin_enabled: "Evening check-in",
   evening_first_enabled: "First-evening message",
   personal_categories_enabled: "Own categories",
+  home_fund_enabled: "Home Fund",
+  home_fund_offered: "Home Fund, mentioned to people",
 };
 
 export const limitLabels: Record<string, { label: string; unit: string }> = {

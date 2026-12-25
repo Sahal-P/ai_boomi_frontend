@@ -10,7 +10,20 @@ type Json = Record<string, unknown>;
 type Kind = "owner" | "pilot" | "self_serve" | "pending" | "former_pilot";
 type Status = "active" | "suspended" | "deleted";
 type Plan = "included" | "trial" | "active" | "grace" | "free";
-type Action = "sign_out" | "suspend" | "restore" | "erase" | "premium" | "autopay_cancel" | "pay_link";
+type Action =
+  | "sign_out"
+  | "suspend"
+  | "restore"
+  | "erase"
+  | "premium"
+  | "autopay_cancel"
+  | "pay_link"
+  | "fund_invites_cancel"
+  | "fund_include"
+  | "fund_exclude"
+  | "fund_member_remove"
+  | "fund_close";
+type FundState = "waiting" | "preview" | "active" | "paused" | "included" | "closed";
 
 export type AdminScenario = {
   /** A browser that already holds an admin session. */
@@ -19,6 +32,8 @@ export type AdminScenario = {
   mustChange?: boolean;
   /** Extra self-serve households, to page through. */
   bulk?: number;
+  /** The Home Fund is on: Asha sends money, and Leela is at home once she has joined. */
+  fund?: "waiting" | "joined" | "paused";
 };
 
 export const ADMIN_EMAIL = "admin@example.test";
@@ -42,7 +57,7 @@ const addDays = (day: string, days: number) => {
  * The first self-serve household agreed on Monday 12 October, so earlier periods are left out,
  * as the real API leaves them out.
  */
-function growthFor(asked: string | null) {
+function growthFor(asked: string | null, withFunds: boolean) {
   const period = asked === "12w" || asked === "12m" ? asked : "30d";
   const today = "2026-11-05";
   const unit = period === "12w" ? "week" : period === "12m" ? "month" : "day";
@@ -115,6 +130,21 @@ function growthFor(asked: string | null) {
             reasons: { app: 6, amount: 2, later: 3 },
             failures: { timed_out: 1, declined: 1 },
           },
+    funds: withFunds
+      ? unit === "month"
+        ? { page_opened: 0, page_tapped: 0, started: 0, joined: 0, four_weeks_over: 0, still_logging: 0, set_up: 0, paid: 0, payers_from: {} }
+        : {
+            page_opened: 212,
+            page_tapped: 31,
+            started: 18,
+            joined: 11,
+            four_weeks_over: 5,
+            still_logging: 3,
+            set_up: 4,
+            paid: 2,
+            payers_from: { page: 7, chat: 3, offer: 0, invitation: 4 },
+          }
+      : null,
     cohorts:
       unit === "month"
         ? [
@@ -135,6 +165,7 @@ export const adminIds = {
   pending: uuid("b2c3d4e5", 2),
   pilot: uuid("c3d4e5f6", 3),
   paused: uuid("d4e5f6a7", 4),
+  home: uuid("e5f6a7b8", 5),
   owner: "00000000-0000-0000-0000-000000000001",
   payment: uuid("60000000", 1),
   me: uuid("70000000", 1),
@@ -222,8 +253,16 @@ export class FakeAdminApi {
   sessions: Json[];
   audit: Json[] = [];
   stalePending = 2;
+  fund: { state: FundState; invite: "open" | "used" | "cancelled"; closedBy: "payer" | "home" | "admin" | null } | null;
 
   constructor(scenario: AdminScenario = {}) {
+    this.fund = scenario.fund
+      ? {
+          state: scenario.fund === "joined" ? "active" : scenario.fund,
+          invite: scenario.fund === "waiting" ? "open" : "used",
+          closedBy: null,
+        }
+      : null;
     this.signedIn = scenario.signedIn ?? true;
     this.mustChange = scenario.mustChange ?? false;
     const house = (values: Partial<Household> & Pick<Household, "id" | "kind">): Household => ({
@@ -248,6 +287,9 @@ export class FakeAdminApi {
       house({ id: adminIds.pilot, kind: "pilot", plan: "included", joined: at(40), name: "Pilot household 1" }),
       house({ id: adminIds.paused, kind: "self_serve", status: "suspended", plan: "free", suspendedAt: at(3), joined: at(50), lastActive: at(20), name: "Ravi Kumar" }),
       house({ id: adminIds.owner, kind: "owner", plan: "included", whatsapp: true, joined: at(60), language: "en", name: "Arun" }),
+      ...(this.fund && this.fund.state !== "waiting"
+        ? [house({ id: adminIds.home, kind: "self_serve", plan: "included", joined: at(7), language: "ml", name: "Leela" })]
+        : []),
       ...Array.from({ length: scenario.bulk ?? 0 }, (_, index) =>
         house({ id: uuid("e0000000", index + 1), kind: "self_serve", joined: at(5 + (index % 20)), lastActive: at(index % 40), name: `Synthetic ${index + 1}` }),
       ),
@@ -316,7 +358,11 @@ export class FakeAdminApi {
         renewal: house.renewal,
         next_charge_on: house.renewal === "autopay" && house.paidThrough ? house.paidThrough.slice(0, 10) : null,
         grace_until: null,
+        product: house.id === adminIds.family && this.fund && this.fund.state !== "waiting" ? "home_fund" : "premium",
+        at_home: house.id === adminIds.home,
       },
+      home_fund_on: this.fund !== null,
+      fund: this.fundOf(house),
       payments: this.payments.filter((payment) => payment.household_id === house.id),
       usage: { ai: 3, voice: 9, ai_limit: 20, voice_limit: 10 },
       records: house.kind === "pending" || house.status === "deleted" ? {} : { confirmed: 12, needs_review: 2 },
@@ -332,8 +378,71 @@ export class FakeAdminApi {
       messages: house.id === adminIds.family
         ? { kept_from: at(4), declined_at: null, count: MESSAGES.length }
         : { kept_from: null, declined_at: house.id === adminIds.pilot ? at(2) : null, count: 0 },
-      actions: allowed(house),
+      actions: [...allowed(house), ...this.fundActions(house)],
     };
+  }
+
+  private fundOf(house: Household) {
+    const role = house.id === adminIds.family ? "payer" : house.id === adminIds.home ? "home" : null;
+    if (!this.fund || !role) return null;
+    const closed = this.fund.state === "closed" ? at(0) : null;
+    const person = (id: string, name: string, side: "payer" | "home", joined: string) => ({
+      household_id: id,
+      short_id: short(id),
+      name,
+      role: side,
+      joined_at: joined,
+      left_at: closed,
+    });
+    const together = this.households.some((item) => item.id === adminIds.home);
+    return {
+      role,
+      state: this.fund.state,
+      source: "page",
+      started_at: at(8),
+      closed_at: closed,
+      closed_by: this.fund.closedBy,
+      free: this.fund.state === "included",
+      people: [
+        person(adminIds.family, "Asha Menon", "payer", at(8)),
+        ...(together ? [person(adminIds.home, "Leela", "home", at(7))] : []),
+      ],
+      invites: [{ state: this.fund.invite, created_at: at(1), until: at(-6) }],
+      shares_categories: together ? true : null,
+      shares_entries: together ? false : null,
+      low_messages: true,
+      weekly_messages: true,
+      last_weekly_at: together ? at(4) : null,
+    };
+  }
+
+  private fundActions(house: Household): Action[] {
+    const fund = this.fundOf(house);
+    if (!fund || fund.state === "closed" || house.status !== "active") return [];
+    return [
+      ...(this.fund?.invite === "open" ? (["fund_invites_cancel"] as const) : []),
+      fund.free ? "fund_exclude" : "fund_include",
+      "fund_member_remove",
+      "fund_close",
+    ];
+  }
+
+  private actOnFund(house: Household, name: Action): FakeResponse {
+    const fund = this.fund;
+    if (!fund || !this.fundActions(house).includes(name)) return envelope(409, "action_not_allowed");
+    if (name === "fund_invites_cancel") {
+      fund.invite = "cancelled";
+      this.record("fund_invites_cancelled", house.id);
+    } else if (name === "fund_include" || name === "fund_exclude") {
+      fund.state = name === "fund_include" ? "included" : "active";
+      this.record("fund_included", house.id, { outcome: name === "fund_include" ? "on" : "off" });
+    } else {
+      const removed = name === "fund_member_remove";
+      fund.state = "closed";
+      fund.closedBy = removed ? (house.id === adminIds.home ? "home" : "payer") : "admin";
+      this.record(removed ? "fund_member_removed" : "fund_closed", house.id);
+    }
+    return ok(this.detail(house));
   }
 
   private find(id: string) {
@@ -370,6 +479,8 @@ export class FakeAdminApi {
 
   private act(house: Household, action: string, body: Json): FakeResponse {
     const name = ({ "sign-out": "sign_out", suspend: "suspend", restore: "restore", erase: "erase", premium: "premium", "autopay/cancel": "autopay_cancel", "pay-link": "pay_link" } as Record<string, Action>)[action];
+    const onFund = ({ "fund/cancel-invites": "fund_invites_cancel", "fund/include": "fund_include", "fund/exclude": "fund_exclude", "fund/remove": "fund_member_remove", "fund/close": "fund_close" } as Record<string, Action>)[action];
+    if (onFund) return this.actOnFund(house, onFund);
     if (!name || !allowed(house).includes(name)) return envelope(409, "action_not_allowed");
     if (name === "erase") {
       if (body.confirm !== short(house.id)) return envelope(422, "confirmation_mismatch");
@@ -526,7 +637,7 @@ export class FakeAdminApi {
       this.record("payment_reconciled", String(payment.household_id), { payment: String(payment.id) });
       return ok(payment);
     }
-    if (path === "/api/v1/admin/growth") return ok(growthFor(query.get("period")));
+    if (path === "/api/v1/admin/growth") return ok(growthFor(query.get("period"), this.fund !== null));
     if (path === "/api/v1/admin/signups") return ok(this.signups());
     if (path === "/api/v1/admin/signups/tidy" && method === "POST") {
       this.record("signups_tidied", null, { removed: this.stalePending });

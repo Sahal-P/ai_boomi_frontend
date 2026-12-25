@@ -40,6 +40,9 @@ test("each page language prefills its own greeting, with the ref FinBoy removes"
   assert.equal(greeting("ml", "K7Q2MX"), "നമസ്കാരം FinBoy (ref K7Q2MX)");
   assert.equal(greeting("en", "K7Q2MX"), "Hi FinBoy (ref K7Q2MX)");
   assert.equal(greeting("hi", null), "नमस्ते FinBoy");
+  // The Home Fund's page asks for it by name (docs/home-fund-round/contract.md).
+  assert.equal(greeting("en", "K7Q2MX", "home-fund"), "Hi FinBoy, Home Fund (ref K7Q2MX)");
+  assert.equal(greeting("ml", "K7Q2MX", "home-fund"), "നമസ്കാരം FinBoy, ഹോം ഫണ്ട് (ref K7Q2MX)");
   assert.equal(greeting("en", "K7Q2MO"), "Hi FinBoy");
 });
 

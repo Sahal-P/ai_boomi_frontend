@@ -306,15 +306,24 @@ def test_phone_search_uses_the_stored_sender_hash_and_never_the_number(
 
 def test_every_path_id_is_a_uuid() -> None:
     params = [param for route in admin_routes() for param in route.dependant.path_params]
-    assert {param.name for param in params} == {
+    ids = [param for param in params if param.name != "what"]
+    assert {param.name for param in ids} == {
         "household_id",
         "payment_id",
-        "what",
         "admin_id",
         "message_id",
         "feedback_id",
     }
-    assert all(param.field_info.annotation is UUID for param in params)
+    assert all(param.field_info.annotation is UUID for param in ids)
+    # The one word in a path is which Home Fund action to take, from a fixed list.
+    (what,) = [param for param in params if param.name == "what"]
+    assert set(get_args(what.field_info.annotation)) == {
+        "cancel-invites",
+        "remove",
+        "close",
+        "include",
+        "exclude",
+    }
 
 
 @pytest.mark.anyio
@@ -374,7 +383,8 @@ async def test_growth_reads_its_period_and_refuses_others(
     client.cookies.set(auth.DEV_COOKIE, "synthetic-token")
     asked: list[str] = []
 
-    def build(_session, period, now):
+    def build(_session, period, now, *, home_fund):
+        assert home_fund is False  # the switch is off, so the page has no Home Fund part
         asked.append(period)
         return growth.assemble(period, now.date(), [], {}, [], growth.funnel_totals([]))
 
