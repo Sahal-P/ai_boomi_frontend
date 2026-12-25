@@ -56,7 +56,7 @@ function LinkGoogle({ clientId, onLinked }: { clientId: string; onLinked: () => 
  */
 export function AccountSection() {
   const router = useRouter();
-  const { household, signIn, plan } = useHouseholdAccess();
+  const { household, signIn, plan, homeFund } = useHouseholdAccess();
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
   if (!household || !signIn) return null;
@@ -112,6 +112,7 @@ export function AccountSection() {
                 (plan.renewal === "autopay"
                   ? "AutoPay is turned off, and the Premium you paid for ends now without a refund. "
                   : "The Premium you paid for ends now without a refund. ")}
+              {homeFund?.role && "Your Home Fund closes for both of you. "}
               This can&apos;t be undone — export your records first if you want a copy.
             </AlertDialogDescription>
           </AlertDialogHeader>

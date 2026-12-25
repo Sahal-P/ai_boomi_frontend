@@ -83,3 +83,21 @@ A household can also stop AutoPay by typing "stop autopay" in WhatsApp, in any o
 (`docs/safety-net-round/contract.md`). It calls the same `mandates.turn_off` as the website, and FinBoy says
 it is off only once Razorpay has confirmed. The owner chose not to message households before their first
 charge; their bank or UPI app sends its own notice.
+
+## Home Fund plans (25 December 2026)
+
+The Home Fund has two plans of its own, both in rupees: ₹299 monthly and ₹2,999 yearly. Their IDs go in
+`RAZORPAY_FUND_PLAN_ID` and `RAZORPAY_FUND_YEAR_PLAN_ID`; production refuses `HOME_FUND_ENABLED` without them while billing
+is on. IDs aren't secrets, and Test and Live plans are separate.
+
+```bash
+python -m finboy.services.billing.cli fund-plans --create   # makes the missing ones and prints the two settings
+python -m finboy.services.billing.cli fund-plans            # checks both against the prices FinBoy shows
+```
+
+- One household may hold two open subscriptions only while it moves from ₹99 to the Home Fund. The ₹99 one is
+  cancelled once the Home Fund's is approved, and `cli run` retries until Razorpay confirms.
+- `cli run` also cancels the AutoPay of a fund that has closed.
+- UPI AutoPay takes yearly payments, and ₹2,999 is under its ₹15,000 limit
+  ([Razorpay](https://razorpay.com/docs/payments/subscriptions/supported-payment-methods)). Subscriptions on foreign cards
+  have to be activated for the account first ([Razorpay](https://razorpay.com/blog/international-subscriptions-india/)).

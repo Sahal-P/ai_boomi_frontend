@@ -598,3 +598,23 @@ feat/finboy-trial-setup, in the finboy-own-categories worktree; loopback 8061/30
 and finboy_billing; migration `0032_trial_setup`; no new dependency. Logs, rows and emails never carry a phone
 number, UPI ID, bank text or User-Agent.
 
+## Home Fund round — 25 December 2026
+
+From feat/finboy-trial-setup e2b100b (production is a1e25d7) the human asked for the Home Fund as a full feature
+(SCRUM-92, 11 of its 12 tickets): someone who sends money home and the family who spends it share one balance.
+- **Money sent is never an entry.** The payer adds it, the home logs its spending in its own chat, and both see what's
+  left. "personal" keeps an entry out of the fund and away from the payer.
+- **`services/funds/views.py` decides who sees what, once.** Every screen, message, file and answer reads it. Never add
+  another way to read a fund.
+- **The payer pays** ₹299 a month or ₹2,999 a year, with Premium for both. The home never sees a price, a trial or a
+  payment, in the chat, on the website or from the API.
+- **The payer hears** when the fund runs low and once a week, in their own evening, at most one unasked message a day.
+- **Admins** see who is in a fund and in what state, never an amount or a category.
+
+`docs/home-fund-round/contract.md` supersedes "money sent home counts as spending", "one household, one plan" and "no
+unasked message except those a household switched on" only as documented there. One agent on feat/finboy-home-fund, in
+the finboy-own-categories worktree; loopback 8061/3061, disposable finboy_advisor and finboy_billing; migration
+`0033_home_fund`; no new dependency. `HOME_FUND_ENABLED`, `HOME_FUND_OFFERED` and the web build's
+`FINBOY_HOME_FUND_PAGE` stay off until the human releases each. Invitation codes are kept only as a keyed digest; logs
+carry stages, roles and outcomes, never a name, code, amount or payee. Never propose or file tests by hand with
+families, interviews or pilots: the human wants features, with their rules and tests.

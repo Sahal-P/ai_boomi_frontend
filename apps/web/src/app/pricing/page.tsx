@@ -28,7 +28,7 @@ function Features({ items }: { items: readonly string[] }) {
 
 export default function PricingPage() {
   return (
-    <LegalPage title="Pricing" updated="15 November 2026">
+    <LegalPage title="Pricing" updated="25 December 2026">
       <p>
         Use FinBoy for free on the web. Premium adds the WhatsApp diary, voice, photo reading and statement import, for{" "}
         {PREMIUM_PRICE} a month — and every new household gets its first {TRIAL_DAYS} days of

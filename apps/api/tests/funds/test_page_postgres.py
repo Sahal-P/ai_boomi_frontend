@@ -1,6 +1,7 @@
 """The Home Fund's page (docs/home-fund-round/contract.md): the same figures as the chat, and
 nothing the payer may not see, not even in the data behind the page."""
 
+import json
 from contextlib import contextmanager
 from datetime import date, timedelta
 from io import BytesIO
@@ -16,7 +17,8 @@ from finboy.core.clock import today_ist
 from finboy.db.models.ledger import Transaction
 from finboy.main import create_app
 from finboy.services.billing import mandates
-from finboy.services.funds import members, totals
+from finboy.services.funds import members, topups, totals
+from finboy.services.ux.privacy import export_records
 from sqlalchemy import select
 
 from .test_fund_postgres import add
@@ -376,3 +378,38 @@ def test_quick_add_knows_money_sent_home_cash_and_personal(pair, monkeypatch):
         assert preview(web, "shoes 900")["private"] is False
     with site(world, world.person()) as web:
         assert preview(web, "sent 50000 home")["kind"] == "spent", "nobody else sees a change"
+
+
+def test_export_my_data_has_their_own_side_and_nothing_of_the_others(pair):
+    world, payer, home, fund = pair
+    add(world, payer, 54_321)
+    with world.pg() as session:
+        seat = members.seat(session, home)
+        assert seat is not None
+        topups.add(session, seat, amount_minor=1_234_00, day=today_ist())
+        members.rename(seat, "Amma")
+        session.commit()
+    world.spend(home, 777, fund=fund, merchant="Secret Clinic")
+
+    def copy(user):
+        with world.pg() as session:
+            return export_records(session, user_id=user)
+
+    for step in ("open", "closed"):
+        theirs, homes = copy(payer), copy(home)
+        [sent] = theirs["home_funds"]
+        assert (sent["role"], sent["left_at"] is None) == ("payer", step == "open")
+        assert [row["amount_minor"] for row in sent["money_added"]] == [54_321_00]
+        assert "shares" not in sent
+        for hidden in ("Secret Clinic", "77700", "123400", "Amma"):
+            assert hidden not in json.dumps(theirs)
+        [kept] = homes["home_funds"]
+        assert kept["name"] == "Amma"
+        assert kept["shares"] == {"categories": True, "entries": False}
+        assert [row["amount_minor"] for row in kept["money_added"]] == [1_234_00]
+        assert "5432100" not in json.dumps(homes)
+        with world.pg() as session:
+            members.close(session, fund, "home")
+            session.commit()
+    # Someone who was never in one gets the file they always got.
+    assert "home_funds" not in copy(world.person("Rema"))

@@ -1243,3 +1243,41 @@ empty for both.
 **Rollback:** the previous release ignores the new table, checks and code. `alembic downgrade 0031_watch` drops the
 table and turns `speech_unavailable` receipts into `invalid_audio`.
 
+## Home Fund release
+
+`feat/finboy-home-fund` ([contract](home-fund-round/contract.md)) adds migration `0033_home_fund` (four tables and
+columns on five others, additions only), the `/api/v1/fund` routes, two Razorpay plans, an hourly job and the web pages.
+Three switches, released one at a time:
+
+| Switch | Where | What it does |
+| --- | --- | --- |
+| `HOME_FUND_ENABLED` | `/etc/finboy/production.env` | People can start and join funds |
+| `HOME_FUND_OFFERED` | `/etc/finboy/production.env` | FinBoy mentions it in the chat and its help |
+| `FINBOY_HOME_FUND_PAGE` | a variable of the web repository | `/home-fund`, `/ml/home-fund` and the links to them |
+
+**Release with every switch off** (with the human's approval at the time):
+1. Backend: a validated backup, `alembic upgrade head` for `0033`, a drift check, switch and health.
+2. Push main; "FinBoy fast deploy" builds the web. The privacy policy, terms and refund policy already describe the
+   Home Fund, so the rules are public before anyone can use it.
+
+**First switch,** to try it on two phones:
+1. Make the live plans with `billing.cli fund-plans --create` under the production settings, add the two lines it prints,
+   and check them with `billing.cli fund-plans`.
+2. File the three templates in English, Hindi and Malayalam as UTILITY, with the wording in the
+   `whatsapp/fund_*.py` files (`joined_notice`, `low_message`, `week_message`), and set
+   `WHATSAPP_FUND_JOINED_TEMPLATE`, `WHATSAPP_FUND_LOW_TEMPLATE` and `WHATSAPP_FUND_WEEK_TEMPLATE` once they are
+   approved. Until then those messages go only inside the 24-hour window.
+3. Set `HOME_FUND_ENABLED=true` and restart `finboy.service` only.
+4. Install the job: copy `deploy/finboy-fund.{service,timer}` to `/etc/systemd/system/`, `systemctl daemon-reload`,
+   `systemctl enable --now finboy-fund.timer`. The watch job emails the owner if it stops.
+
+**Second switch,** after a native read of the Hindi and Malayalam lines:
+1. `HOME_FUND_OFFERED=true` and restart.
+2. `gh variable set FINBOY_HOME_FUND_PAGE --body on --repo Sahal-P/ai_boomi_frontend`, then run "FinBoy fast deploy" again.
+
+**Check:** on two phones, start, invite, join, add money, log three entries and keep one private; `/fund` for both; admin
+household page, Growth and System (Home Fund messages). The start card opens Razorpay with ₹299 and ₹2,999.
+
+**Rollback:** `HOME_FUND_ENABLED=false` hides everything at once; funds, entries and AutoPay stay, so tell payers or cancel
+their AutoPay from the admin panel first. The previous release ignores the new tables. `alembic downgrade 0032_trial_setup`
+drops the funds and the money added; every entry stays in the diary of the person who logged it.

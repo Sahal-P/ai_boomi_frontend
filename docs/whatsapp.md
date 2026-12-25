@@ -878,3 +878,18 @@ available. The offer shows the first ₹99 billing date in IST. The switch defau
   listed; any other record counts on its own. Undone entries still count, so Undo doesn't give
   an entry back (13 December 2026).
 - **`WHATSAPP_TRIAL_FREE_ENTRIES=0`:** pauses the diary from the first message, as before.
+
+## Home Fund (25 December 2026)
+
+See `docs/home-fund-round/contract.md`. Off until `HOME_FUND_ENABLED`; FinBoy mentions it only with `HOME_FUND_OFFERED`.
+
+- **Start.** "home fund" asks which side they're on and for a name, then gives a Send invitation button that opens
+  WhatsApp's contact list with the message ready. The other person taps the link and Join.
+- **Money sent.** "sent 50000 home", "घर 50000 भेजे", "വീട്ടിലേക്ക് 50000 അയച്ചു", or "sent 2000 AED (46000)". If both
+  people add the same rupees within three days, FinBoy asks whether it is the same money.
+- **At home** each reply ends with what's left. The saved card's third button is Private in place of Category; typing
+  "category" still opens the list. Taking out cash saves nothing.
+- **What's left.** "how much is left?" and "this month" answer from the fund, for both people.
+- **Settings.** "home fund" again: the low limit, both messages, a name, what the family shares, and leaving. Leaving
+  asks first and closes the fund for both.
+- **Outside the 24-hour window** the payer's messages need an approved template; without one they wait.

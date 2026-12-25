@@ -426,7 +426,8 @@ def test_closing_stops_the_autopay_whoever_closes(pair, who):
     Bank.down = set()
     assert job(world)["failed"] == 0
     assert Bank.subs[enrollment.subscription_id].status == "cancelled"
-    assert plan_of(world, payer).renewal == "off"
+    # The terms: the payer keeps the time they already have.
+    assert plan_of(world, payer).renewal == "off" and plan_of(world, payer).premium
 
 
 def test_the_familys_deleted_account_ends_the_autopay_too(pair):

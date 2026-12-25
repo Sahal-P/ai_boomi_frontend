@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal/legal-page";
 import { BUSINESS, PREMIUM_PRICE } from "@/lib/business";
-import { TRIAL_DAYS } from "@/lib/pricing";
+import { HOME_FUND_PRICE, TRIAL_DAYS } from "@/lib/pricing";
 
 export const metadata: Metadata = {
   robots: { index: true, follow: true },
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms" updated="22 November 2026">
+    <LegalPage title="Terms" updated="25 December 2026">
       <p>
         FinBoy helps you track your own money by WhatsApp, voice or the web.{" "}
         {BUSINESS.name ? `It is run by ${BUSINESS.name} and is still in beta.` : "It is still in beta."}{" "}
@@ -37,7 +37,10 @@ export default function TermsPage() {
 
       <h2>Your account</h2>
       <ul>
-        <li>One account is for one household. Keep your phone and Google account secure.</li>
+        <li>
+          One account is for one household. A Home Fund links two accounts without joining them. Keep
+          your phone and Google account secure.
+        </li>
         <li>
           Only confirm a WhatsApp sign-in card if you started signing in yourself, just now. Never
           send a code someone else gave you.
@@ -57,6 +60,35 @@ export default function TermsPage() {
         </li>
         <li>Card numbers, UPI IDs and login codes that you type are hidden before a message is kept.</li>
         <li>Clear chat history, or delete your account, to remove them.</li>
+      </ul>
+
+      <h2>Home Fund</h2>
+      <ul>
+        <li>
+          A Home Fund is one balance shared by someone who sends money home and one person at home.
+          FinBoy only keeps count: it never holds, sends or moves the money.
+        </li>
+        <li>
+          The person at home decides what is shared beyond the totals. Our{" "}
+          <Link href="/privacy-policy" className="font-semibold underline underline-offset-4">
+            privacy policy
+          </Link>{" "}
+          says who sees what.
+        </li>
+        <li>
+          Only the person who sends the money pays: {HOME_FUND_PRICE.month} a month or{" "}
+          {HOME_FUND_PRICE.year} a year by AutoPay, with Premium for both people. The first {TRIAL_DAYS}{" "}
+          days are free, once per person. Someone already on Premium moves over and never pays for
+          both.
+        </li>
+        <li>
+          Starting a fund, inviting someone and joining are free. After five entries at home and the
+          first weekly summary, the sender&apos;s side waits until they set up AutoPay.
+        </li>
+        <li>
+          Either person can leave at any time, which closes the fund and cancels its AutoPay. If a
+          payment fails, the sender&apos;s side pauses after three days. Nothing is deleted.
+        </li>
       </ul>
 
       <h2>Premium and payments</h2>
@@ -88,7 +120,7 @@ export default function TermsPage() {
         </li>
         <li>
           We&apos;ll tell you at least 30 days before a price change, and a new price never applies
-          to a month you&apos;ve already paid for.
+          to time you&apos;ve already paid for.
         </li>
         <li>
           Stopping, refunds and failed payments are covered by our{" "}
@@ -109,9 +141,9 @@ export default function TermsPage() {
       <h2>Changes and ending</h2>
       <p>
         FinBoy is a beta: features may change or stop. We&apos;ll tell you on WhatsApp or here before
-        any change that affects your data or what you pay for, and if we stop offering Premium
-        we&apos;ll refund any month you paid for but can&apos;t use. You can delete your account at
-        any time from Privacy &amp; data.
+        any change that affects your data or what you pay for, and if we stop offering Premium or
+        the Home Fund we&apos;ll refund any time you paid for but can&apos;t use. You can delete your
+        account at any time from Privacy &amp; data.
       </p>
 
       <h2>Contact</h2>

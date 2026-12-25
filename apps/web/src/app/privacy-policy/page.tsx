@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="24 December 2026">
+    <LegalPage title="Privacy Policy" updated="25 December 2026">
       <p>
         FinBoy helps you keep track of your own money: what came in, what went out and what is due.
         This page says exactly what we keep, what we never keep, and how to delete everything.
@@ -27,8 +27,9 @@ export default function PrivacyPolicyPage() {
         <li>The name you give FinBoy when you first sign in on the website.</li>
         <li>
           How you sign in: an encrypted copy of your WhatsApp number (shown to you masked, and used
-          for messages you ask for, like a place opening up, a reminder or the coach&apos;s nudges, and
-          for one message on your first evening), or a one-way code that identifies your Google account plus an
+          for messages you ask for, like a place opening up, a reminder or the coach&apos;s nudges, for
+          one message on your first evening and for a Home Fund&apos;s messages), or a one-way code that
+          identifies your Google account plus an
           encrypted copy of its email address. We don&apos;t keep your photo.
         </li>
         <li>
@@ -60,6 +61,14 @@ export default function PrivacyPolicyPage() {
           until you tap Apply. They are deleted with your account.
         </li>
         <li>
+          If you&apos;re in a Home Fund (one balance shared by someone who sends money home and one
+          person at home): which side you&apos;re on, the name you give for the other person to see,
+          the money sent (the rupees, the day, who added it and, if you say it, the foreign amount),
+          which entries came out of the fund, what the person at home shares, and when each of you
+          joined or left. An invitation&apos;s code is kept only in a form that can&apos;t be read
+          back.
+        </li>
+        <li>
           Records of your choices (confirm, change, undo), consent and reminder settings, daily
           usage counts, and a short history of account events. These never contain amounts,
           names or messages.
@@ -84,7 +93,7 @@ export default function PrivacyPolicyPage() {
           (at most 80 characters per field) that show where a figure came from.
         </li>
         <li>
-          If you set up Premium: Razorpay collects receipt contact details in its checkout. When you
+          If you set up Premium or a Home Fund: Razorpay collects receipt contact details in its checkout. When you
           start from WhatsApp, FinBoy gives Razorpay your WhatsApp number, so you don&apos;t have to
           type it. FinBoy keeps your plan dates and payment records, including the amount, status,
           coverage, payment method and provider reference. It also keeps how far you got with starting
@@ -123,7 +132,7 @@ export default function PrivacyPolicyPage() {
         and Malayalam, and spoken Malayalam replies), Groq (speech in English and Hindi), Resemble
         (spoken English and Hindi replies), Meta (delivering WhatsApp messages), Cloudflare
         (storing the voice notes and photos FinBoy keeps, if you agree, and feedback screenshots) and Google (sign-in and, if
-        you connect it, Gmail). If you pay for Premium, Razorpay processes the payment and
+        you connect it, Gmail). If you pay for Premium or a Home Fund, Razorpay processes the payment and
         receives your phone number, and your email address if it asks for one. FinBoy never sells your data
         and never shows ads.
       </p>
@@ -132,12 +141,40 @@ export default function PrivacyPolicyPage() {
         entries within a few hours to a few days.
       </p>
 
+      <h2>Who sees what in a Home Fund</h2>
+      <ul>
+        <li>
+          You&apos;re in one only if you start it or accept an invitation, and you can leave at any
+          time.
+        </li>
+        <li>Both of you see the money added, the total spent and what&apos;s left.</li>
+        <li>
+          The person who sends the money also sees totals by category, like groceries or bills,
+          unless the person at home turns that off. They see single entries (the day, who was paid,
+          the category and the amount) only if the person at home chooses to share them.
+        </li>
+        <li>
+          They never see an entry kept private, or the messages, voice notes, photos, chats with Ask
+          FinBoy or memories of the person at home.
+        </li>
+        <li>
+          When either of you leaves or deletes their account, the fund closes, and neither sees
+          anything of the other&apos;s from then on. The person at home keeps their own records.
+        </li>
+        <li>
+          FinBoy messages the person who sends the money when the fund runs low and once a week, in
+          their own evening, which it works out from their number&apos;s country code. They can turn
+          either message off.
+        </li>
+      </ul>
+
       <h2>What FinBoy&apos;s team can see</h2>
       <p>
         The few people who run FinBoy can see who you are and your account activity, to keep the
         service working and to help you: your name, phone number and email address, when you joined
         and last used FinBoy, your plan and Premium payments, daily usage counts, whether messages
-        were delivered, and whether WhatsApp or Google is linked. If you agreed that FinBoy keeps
+        were delivered, whether WhatsApp or Google is linked, and whether you&apos;re in a Home Fund,
+        with whom and whether it&apos;s paid for, never its amounts. If you agreed that FinBoy keeps
         your messages, they can also read them, listen to your voice notes, see your photos and
         read your chats with Ask FinBoy from that day on, to help you, fix mistakes and make FinBoy
         better and more personal. Each time one of them opens your messages, a voice note or a
@@ -153,7 +190,8 @@ export default function PrivacyPolicyPage() {
         your chat history or delete your account. Feedback and its screenshot stay until you delete
         it on the Send feedback page or delete your account. A WhatsApp sign-up that never says yes is
         forgotten after seven days. A page visit that leads to no sign-up is deleted after 90 days;
-        when you delete your account, your visit stays only as an anonymous count. Backups are kept for
+        when you delete your account, your visit stays only as an anonymous count. The money added to
+        a Home Fund is deleted with the account of the person at home. Backups are kept for
         seven days and then deleted. One a day is encrypted and kept at Cloudflare for the same seven
         days, so that losing our server can&apos;t lose your diary; only FinBoy can open it. When you
         delete your account, payment records stay as FinBoy&apos;s sales records, as tax and

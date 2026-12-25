@@ -223,3 +223,11 @@ Admins and Audit log rendered at 1440 px, and Households, the household sheet an
 System opens with a Health card: whether messages get replies, the WhatsApp token's last day, the 8 pm
 job and the backup outside the server. It shows what the watch job last found, and says when that job
 itself hasn't looked for half an hour. Counts and times only (`docs/safety-net-round/contract.md`).
+
+## Home Funds (25 December 2026)
+
+A household's page has a Home Fund block while the feature is on: which side it's on, the other person, the last
+invitation, its state and why someone may not see it. Five actions, each confirmed and audited: cancel invitations,
+remove the household from its fund, close the fund, include it free and stop including it. Someone at home in a fund
+gets no pay link. Nothing on the page or in the API has a fund's amounts, balance, categories or entries
+(`docs/home-fund-round/contract.md`).

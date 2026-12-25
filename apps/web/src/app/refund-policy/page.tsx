@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal/legal-page";
 import { BUSINESS, PREMIUM_PRICE } from "@/lib/business";
+import { HOME_FUND_PRICE } from "@/lib/pricing";
 
 export const metadata: Metadata = {
   robots: { index: true, follow: true },
@@ -17,13 +18,15 @@ export default function RefundPolicyPage() {
     </a>
   );
   return (
-    <LegalPage title="Cancellation and refund policy" updated="2 November 2026">
+    <LegalPage title="Cancellation and refund policy" updated="25 December 2026">
       <p>
         FinBoy Premium costs {PREMIUM_PRICE} a month and renews monthly through Razorpay AutoPay (see{" "}
         <Link href="/pricing" className="font-semibold underline underline-offset-4">
           Pricing
         </Link>
-        ). This page explains how to stop it and when money comes back.
+        ). A Home Fund costs {HOME_FUND_PRICE.month} a month or {HOME_FUND_PRICE.year} a year, renews the
+        same way and includes Premium for both people. This page explains how to stop either one and
+        when money comes back.
       </p>
 
       <h2>Cancelling</h2>
@@ -37,6 +40,10 @@ export default function RefundPolicyPage() {
           bank. Future subscription charges stop. Premium lasts through the rest of your trial or
           the month you paid for.
         </li>
+        <li>
+          A Home Fund&apos;s AutoPay also stops when either person leaves the fund. The person who
+          paid keeps Premium until the month or year they paid for ends.
+        </li>
         <li>Deleting your account also turns AutoPay off.</li>
       </ul>
 
@@ -44,14 +51,17 @@ export default function RefundPolicyPage() {
       <ul>
         <li>Razorpay automatically refunds the ₹5 verification debit if one was made.</li>
         <li>
-          A month you&apos;ve paid for isn&apos;t refunded, in full or in part, when you stop
-          Premium or delete your account partway through it.
+          A month or year you&apos;ve paid for isn&apos;t refunded, in full or in part, when you stop,
+          leave a Home Fund or delete your account partway through it.
         </li>
         <li>
-          If you were charged by mistake — twice for the same month, or after you turned AutoPay
+          If you were charged by mistake — twice for the same time, or after you turned AutoPay
           off — write to {email} and we&apos;ll refund that payment in full.
         </li>
-        <li>If we stop offering Premium, we&apos;ll refund any month you paid for but can&apos;t use.</li>
+        <li>
+          If we stop offering Premium or the Home Fund, we&apos;ll refund any time you paid for but
+          can&apos;t use.
+        </li>
         <li>
           Refunds go back to the way you paid, through Razorpay, and usually reach you within 5–7
           working days of being issued.

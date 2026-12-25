@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST, today_ist
 from finboy.core.config import Settings
-from finboy.db.models.funds import FundTopup
+from finboy.db.models.funds import FundMember, FundTopup
 from finboy.db.models.ledger import Transaction
 from finboy.services.funds import access, members, totals
 from finboy.services.funds.members import Role, Seat
@@ -224,6 +224,40 @@ def foreign_text(topup: FundTopup) -> str | None:
         return None
     amount = f"{topup.foreign_amount:,.2f}".removesuffix(".00")
     return f"{amount} {topup.foreign_currency}"
+
+
+def exported(session: Session, user_id: UUID) -> list[dict[str, object]]:
+    """Every Home Fund this person is or was in, for their own copy of their data: their side of it
+    and the money they added. Nothing of the other person's, whether or not the fund is open."""
+    rows = session.scalars(
+        select(FundMember).where(FundMember.user_id == user_id).order_by(FundMember.joined_at)
+    ).all()
+    found = []
+    for me in rows:
+        added = session.scalars(
+            select(FundTopup)
+            .where(FundTopup.fund_id == me.fund_id, FundTopup.added_by == me.role)
+            .order_by(FundTopup.day, FundTopup.created_at)
+        )
+        item: dict[str, object] = {
+            "role": me.role,
+            "name": me.name,
+            "joined_at": me.joined_at.isoformat(),
+            "left_at": me.left_at.isoformat() if me.left_at else None,
+            "money_added": [
+                {
+                    "day": row.day.isoformat(),
+                    "amount_minor": row.amount_minor,
+                    "foreign": foreign_text(row),
+                    "status": row.status,
+                }
+                for row in added
+            ],
+        }
+        if me.role == "home":
+            item["shares"] = {"categories": me.shares_categories, "entries": me.shares_entries}
+        found.append(item)
+    return found
 
 
 def shared_entries(session: Session, seat: Seat, spec: PeriodSpec) -> list[EntryView]:

@@ -180,3 +180,14 @@ session says `statement_import`:
   bank and ••last 4, and its page and row; a record only statements back reads "Payment listed in
   your Google Pay statement" and "Details in the statement". Transactions filters by "Google Pay
   statements", and search ignores spaces in names.
+
+## Home Fund
+
+Specified in the [Home Fund contract](home-fund-round/contract.md); shown only while the session says `home_fund`:
+- **`/fund`**, from the account menu and Home. For both people: the sunflower hero with what's left, this month, six
+  months of added and spent, spending by category, money added, and each side's own settings. Its states: not in a fund,
+  invited, nothing added yet, running low, below zero, paused and ended.
+- **Home** shows the Home Fund card in place of the hero for the person at home, and one line for the payer.
+- **Keep private** is a switch in quick add and on an entry's details, for the person at home only.
+- `components/charts/{category-spending,month-by-month}.tsx` are shared with Reports.
+- **`/home-fund` and `/ml/home-fund`** exist only in a build with `FINBOY_HOME_FUND_PAGE=on`.

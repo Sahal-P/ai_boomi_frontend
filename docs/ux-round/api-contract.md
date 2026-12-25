@@ -82,6 +82,8 @@ Snapshot versions include the IST calculation day as well as the database genera
 - v1.1.1 lifecycle clarification: cancel is an idempotent, monotonic request on the exact run ID. Its expected_version identifies the displayed snapshot but progress-only generation changes do not reject cancellation. Completed jobs return their actual terminal outcome without relabeling it cancelled. Financial decisions, undo, recovery retries and destructive previews retain strict generation checks.
 
 
+- 25 December 2026, additive (`docs/home-fund-round/contract.md`): session `home_fund: {role: "payer"|"home"|null, offered: boolean} | null`; `Transaction.home_fund: "paid"|"private"|null`; entry preview kinds `home_fund` and `cash`, with `private` and `sent_home`; `EntrySave.private`; the `/fund` routes; the export's `home_funds`, only for someone who has been in a fund. Codes `in_a_fund`, `fund_closed`, `fund_full`, `fund_changed`, `fund_name`.
+
 `fixtures/actual-http-v1.json` supplies expanded examples captured from real rules
 extraction, HTTP routes and a temporary synthetic user on the assigned disposable
 PostgreSQL. It includes demo, summary/page/detail/candidates, decisions/preview/undo,

@@ -46,6 +46,10 @@ Every chart has "Show as table", and its table is always there for screen reader
   - The funnel uses steps 3–7, which pass as an ordinal ramp with the light end at 2.02:1.
   - The grid uses all seven, with ink text on steps 1–4 and white on 5–7.
 
+**Home Fund** (25 December 2026, only while it is on): funds started in the period, how many have both people, AutoPay and a
+payment, families still adding entries after their third week, visits and WhatsApp taps on its public pages, and where the
+payers came from. Counts only.
+
 ## API
 
 `GET /api/v1/admin/growth?period=30d|12w|12m` answers `services/admin/views.Growth`.

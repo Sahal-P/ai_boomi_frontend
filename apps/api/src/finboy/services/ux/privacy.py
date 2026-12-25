@@ -19,6 +19,7 @@ from finboy.db.models.ledger import (
 from finboy.db.models.mail import MailConnection
 from finboy.services.advisor import memory
 from finboy.services.conversations import store
+from finboy.services.funds import views as fund_views
 from finboy.services.money.engine import commitment_view, transaction_views
 from finboy.services.money.models import RevisionView
 from finboy.services.privacy.audit import audit
@@ -213,6 +214,9 @@ def export_records(session: Session, *, user_id: UUID) -> dict:
         # Conversation round: kept WhatsApp messages and transcripts (the files stay in R2).
         "messages": store.exported(session, user_id),
     }
+    # Home Fund round: their side of each fund, only for someone who has been in one.
+    if funds := fund_views.exported(session, user_id):
+        result["home_funds"] = funds
     audit(session, "data.exported", "user", user_id, user_id=user_id)
     session.commit()
     return result

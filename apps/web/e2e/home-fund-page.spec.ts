@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "./support/fixtures.ts";
 
 // /home-fund and /ml/home-fund (docs/home-fund-round/contract.md). They exist only in a build made
-// with FINBOY_HOME_FUND_PAGE=on, which playwright.config.ts sets.
+// with FINBOY_HOME_FUND_PAGE=on: playwright.config.ts sets it for the build it makes, and an external
+// server (E2E_EXTERNAL_SERVER=1) says which build it is with the same variable.
+const BUILT = process.env.E2E_EXTERNAL_SERVER !== "1" || process.env.FINBOY_HOME_FUND_PAGE === "on";
 
 const chats = JSON.parse(readFileSync(new URL("../src/lib/fund-chat.json", import.meta.url), "utf8")) as Record<
   "en" | "ml",
@@ -16,7 +18,24 @@ const PAGES = [
   },
 ] as const;
 
+test.describe("a build without them", () => {
+  test.skip(BUILT, "this build has the pages");
+  test.use({ scenario: { authRequired: true, signedIn: false, whatsapp: true } });
+
+  test("neither page exists, and nothing public names or links to them", async ({ page, request }) => {
+    for (const { path } of PAGES) expect((await request.get(path)).status()).toBe(404);
+    for (const path of ["/", "/ml", "/pricing"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator('a[href*="home-fund"]')).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText(/Home Fund|ഹോം ഫണ്ട്/);
+    }
+    expect(await (await request.get("/sitemap.xml")).text()).not.toContain("home-fund");
+  });
+});
+
 test.describe("a visitor", () => {
+  test.skip(!BUILT, "this build has no Home Fund pages");
   test.use({ scenario: { authRequired: true, signedIn: false, whatsapp: true } });
 
   for (const item of PAGES) {
@@ -85,6 +104,7 @@ test.describe("a visitor", () => {
 });
 
 test.describe("someone signed in", () => {
+  test.skip(!BUILT, "this build has no Home Fund pages");
   test.use({ scenario: { authRequired: true, signedIn: true, selfServe: true, fund: "payer", plan: "fund-on", emptyLedger: true, connection: "none" } });
   test("goes straight to their own Home Fund", async ({ page }) => {
     await page.goto("/home-fund");

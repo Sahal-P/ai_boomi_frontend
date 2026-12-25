@@ -175,6 +175,10 @@ reference's welcome screen). Mark language on text: `lang="ml"`/`"hi"` for nativ
   months; below them come Who you pay most, then Regular payments, Money with people and Small
   payments stacked beside it on wide screens, each a `surface` card that appears only with data.
   A glass callout with **Sort payees** appears when more than 20% of spending is "Other".
+- **Home Fund** (`/fund`, `components/fund/`): the sunflower hero with what's left and how long it may last,
+  then the cards and charts of Home and Reports, shared through `components/charts/category-spending.tsx` and
+  `month-by-month.tsx`. A low balance is said in words with an amber chip, never by colour alone. For the
+  person at home the same hero takes Home's place; they never see a price, a plan or a payment.
 - **Ask:** a chat in one centred column (≤ 768 px): a greeting under the resting orb and
   suggestion chips; then questions as right-aligned glass bubbles and answers beside FinBoy's
   mark, without a box. The **composer** docks at the bottom (above the phone tab pill); a new
@@ -276,6 +280,9 @@ Where FinBoy shows its WhatsApp chat, it looks like WhatsApp for Android in ligh
 
   `lib/chat-demo/finboy-copy.json` pins every text: `script.test.ts` checks the ports against it,
   and the API's `tests/whatsapp/test_landing_chat.py` rebuilds it from `english.py`.
+- **The Home Fund's page** (`marketing/fund-chats.tsx`) draws two such phones side by side, the sender's and
+  the family's, as pictures: nothing in them can be pressed. `lib/fund-chat.json` pins every line to
+  FinBoy's own replies (`tests/whatsapp/test_fund_page_chat.py` rebuilds it).
 - **`MoneyScene`'s phone** keeps the line art, but its chat is WhatsApp's: a white top bar,
   the wallpaper, your voice note in the green bubble with the green knob, white replies with
   tails, a reply-button row and the green mic. The receipt, envelope and coin keep sunflower.
