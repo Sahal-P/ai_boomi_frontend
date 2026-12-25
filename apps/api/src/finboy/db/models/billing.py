@@ -57,6 +57,7 @@ class Subscription(Base):
     __table_args__ = (
         CheckConstraint("renewal IN ('manual','autopay','off')", name="renewal"),
         CheckConstraint("mandate_kind IN ('upi','card')", name="mandate_kind"),
+        CheckConstraint("product IN ('premium','home_fund')", name="product"),
         CheckConstraint(
             "renewal <> 'autopay' OR razorpay_subscription_id IS NOT NULL "
             "OR (mandate_payuid IS NOT NULL AND mandate_kind IS NOT NULL)",
@@ -70,6 +71,11 @@ class Subscription(Base):
     )
     paid_through: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     renewal: Mapped[str] = mapped_column(Text, server_default="manual")
+    # What the household pays for: FinBoy Premium, or the Home Fund, which includes Premium for
+    # both people (docs/home-fund-round/contract.md).
+    product: Mapped[str] = mapped_column(Text, server_default="premium")
+    # The end of the Home Fund's one free month, set when its AutoPay is approved.
+    fund_free_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     razorpay_subscription_id: Mapped[str | None] = mapped_column(Text, unique=True)
     # Historical PayU ID for an AutoPay mandate: the mihpayid of the payment that registered it.
     mandate_payuid: Mapped[str | None] = mapped_column(Text, unique=True)
@@ -141,12 +147,21 @@ OPEN_ENROLLMENT = "status NOT IN ('cancelled','completed','expired')"
 class RazorpayEnrollment(Base):
     __tablename__ = "razorpay_enrollments"
     __table_args__ = (
+        # One open Premium enrollment and one open Home Fund enrollment, so someone on Premium
+        # can move to the Home Fund: the older one is cancelled once the new one is approved.
         Index(
             "ix_razorpay_enrollments_one_open",
             "user_id",
             unique=True,
-            postgresql_where=sql(OPEN_ENROLLMENT),
+            postgresql_where=sql(f"{OPEN_ENROLLMENT} AND product = 'premium'"),
         ),
+        Index(
+            "ix_razorpay_enrollments_one_open_fund",
+            "user_id",
+            unique=True,
+            postgresql_where=sql(f"{OPEN_ENROLLMENT} AND product <> 'premium'"),
+        ),
+        CheckConstraint("product IN ('premium','fund_month','fund_year')", name="product"),
         Index("ix_razorpay_enrollments_next_check_at", "next_check_at"),
         UniqueConstraint("subscription_id"),
     )
@@ -155,6 +170,8 @@ class RazorpayEnrollment(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     subscription_id: Mapped[str] = mapped_column(Text)
     plan_id: Mapped[str] = mapped_column(Text)
+    # Which of billing/plans.py's PRODUCTS it pays for; every invoice is checked against its price.
+    product: Mapped[str] = mapped_column(Text, server_default="premium")
     status: Mapped[str] = mapped_column(Text)
     started_via: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

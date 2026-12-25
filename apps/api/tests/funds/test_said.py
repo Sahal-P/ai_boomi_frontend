@@ -1,0 +1,282 @@
+"""Reading "sent 50000 home", ATM cash, "personal" and "home fund" by rules, in English, Hindi
+and Malayalam and in English letters. Synthetic names and amounts."""
+
+from datetime import date
+
+import pytest
+from finboy.services.funds import said
+
+TODAY = date(2026, 12, 25)
+UAE, INDIA = "971500000001", "919000000001"
+
+
+def payer(text, names=("Amma",), number=UAE):
+    return said.sent(text, TODAY, role="payer", names=names, number=number)
+
+
+def home(text, names=("Arjun", "അർജുൻ", "अर्जुन")):
+    return said.sent(text, TODAY, role="home", names=names, number=INDIA)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sent 50000 home",
+        "Sent 50,000 home.",
+        "sent home 50000",
+        "sent 50000",
+        "50k transferred home",
+        "i have sent 50000 home today via gpay",
+        "sent 50,000 home for monthly expenses",
+        "sent 50000 to amma",
+        "sent amma 50000",
+        "sent 50000 to home fund",
+        "added 50000 to home fund",
+        "home fund 50000",
+        "+50000",
+        "घर 50000 भेजे",
+        "घर पर पचास हज़ार भेज दिए",
+        "माँ को 50000 भेजे",
+        "ghar 50000 bheje",
+        "maine ghar 50000 bhej diye",
+        "വീട്ടിലേക്ക് 50000 അയച്ചു",
+        "നാട്ടിലേക്ക് അമ്പതിനായിരം അയച്ചു",
+        "അമ്മയ്ക്ക് 50000 അയച്ചു",
+        "ഹോം ഫണ്ടിൽ 50000 ചേർത്തു",
+        "veettilekku 50000 ayachu",
+        "ammakku 50000 ayachu",
+    ],
+)
+def test_money_the_payer_sent_home(text):
+    found = payer(text)
+    assert found is not None and found.amount_minor == 5_000_000 and found.day == TODAY
+    assert found.foreign is None
+
+
+@pytest.mark.parametrize(
+    ("text", "rupees", "amount", "currency"),
+    [
+        ("sent 2000 AED (₹46,000)", 46_000, "2000", "AED"),
+        ("₹46,000 (2000 AED) sent", 46_000, "2000", "AED"),
+        ("sent AED 2000 = 46000 home", 46_000, "2000", "AED"),
+        ("sent 2000 dirhams", None, "2000", "AED"),
+        ("sent 2.5k usd home", None, "2500", "USD"),
+        ("sent 199.50 pounds home, 21000 rupees", 21_000, "199.5", "GBP"),
+        ("രണ്ടായിരം ദിർഹം അയച്ചു", None, "2000", "AED"),
+        ("2000 ദിർഹം നാട്ടിലേക്ക് അയച്ചു 46000 രൂപ", 46_000, "2000", "AED"),
+        ("घर 2000 दिरहम भेजे", None, "2000", "AED"),
+        ("sent 1500 saudi riyal home", None, "1500", "SAR"),
+    ],
+)
+def test_foreign_money_is_a_note_and_never_turned_into_rupees(text, rupees, amount, currency):
+    found = payer(text)
+    assert found.amount_minor == (rupees * 100 if rupees else None)
+    assert (str(found.foreign.amount), found.foreign.currency) == (amount, currency)
+
+
+@pytest.mark.parametrize(
+    ("number", "currency"),
+    [("974550000001", "QAR"), ("968900000001", "OMR"), ("966500000001", "SAR"), (INDIA, "SAR")],
+)
+def test_a_riyal_is_the_one_of_the_senders_country(number, currency):
+    assert payer("sent 1500 riyal", number=number).foreign.currency == currency
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sent 500 to the home tutor",
+        "sent 2000 for home loan",
+        "sent 500 to rahul",
+        "sent 5000 to amma and 200 to rahul",
+        "sent 50000 home, tea 20",
+        "Amma sent 5000",
+        "അമ്മ 5000 അയച്ചു",
+        "अम्मा ने 5000 भेजे",
+        "got 5000",
+        "gave 500",
+        "paid 5000 rent",
+        "home delivery 300",
+        "home 500",
+        "mutual fund sip",
+        "salary 50000",
+        "tea 20",
+        "how much did i send home?",
+        "അച്ഛന് 5000 അയച്ചു",  # another relative than the one at home: FinBoy asks
+        "sent flowers home 500",
+    ],
+)
+def test_other_payments_are_left_to_the_diary(text):
+    assert payer(text) is None
+
+
+def test_a_date_and_a_missing_amount():
+    assert payer("sent 50000 home yesterday").day == date(2026, 12, 24)
+    assert payer("sent 50000 home on 3 january").day == date(2026, 1, 3)
+    assert payer("sent money home").amount_minor is None
+    assert payer("വീട്ടിലേക്ക് പണം അയച്ചു").amount_minor is None
+    assert payer("home fund") is None and payer("sent") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Arjun sent 46000",
+        "got 46000 from Arjun",
+        "received 46000 from arjun",
+        "Arjun transferred 46000 to home fund",
+        "46000 added to home fund",
+        "അർജുൻ 46000 അയച്ചു",
+        "അർജുൻ 46000 തന്നു",
+        "arjun 46000 ayachu",
+        "अर्जुन ने 46000 भेजे",
+        "अर्जुन से 46000 मिले",
+    ],
+)
+def test_money_the_home_got_from_the_payer(text):
+    assert home(text).amount_minor == 4_600_000
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "got 46000",  # from anyone: FinBoy asks
+        "46000 കിട്ടി",
+        "sent arjun 500",
+        "sent 500 to arjun",
+        "gave arjun 500",
+        "Arjun got 500",
+        "അർജുന് 500 അയച്ചു",
+        "अर्जुन को 500 भेजे",
+        "sent 5000 home",
+    ],
+)
+def test_money_going_the_other_way_or_from_anyone_is_not_the_payers(text):
+    assert home(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "atm withdrawal 10000",
+        "withdrew 10000 from atm",
+        "ATM 10000",
+        "took 10000 from the ATM yesterday",
+        "10000 cash withdrawal",
+        "ATM-ൽ നിന്ന് 10000 എടുത്തു",
+        "എടിഎമ്മിൽ നിന്ന് പതിനായിരം എടുത്തു",
+        "atm il ninnu 5000 eduthu",
+        "ATM se 10000 nikale",
+        "एटीएम से 10000 निकाले",
+    ],
+)
+def test_cash_from_an_atm(text):
+    assert said.cash_out(text, TODAY)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["atm charge 25", "took auto 50", "atm 10000, fish 500", "cash 500", "got 500", "tea 20"],
+)
+def test_spending_near_an_atm_is_still_spending(text):
+    assert not said.cash_out(text, TODAY)
+
+
+@pytest.mark.parametrize(
+    ("text", "rest"),
+    [
+        ("sneakers 4500 personal", "sneakers 4500"),
+        ("personal sneakers 4500", "sneakers 4500"),
+        ("shoes 2000 (private)", "shoes 2000"),
+        ("personal: shoes 2000", "shoes 2000"),
+        ("जूते 500 निजी", "जूते 500"),
+        ("ചെരുപ്പ് 500 സ്വകാര്യം", "ചെരുപ്പ് 500"),
+        ("ചെരുപ്പ് 500 പേഴ്സണൽ", "ചെരുപ്പ് 500"),
+    ],
+)
+def test_personal_is_taken_out_before_the_reader_sees_it(text, rest):
+    assert said.private(text) == rest and not said.only_private(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "personal loan 5000",
+        "private bus 20",
+        "private school fees 3000",
+        "tea 20",
+        "പേഴ്സണൽ ലോൺ 5000",
+    ],
+)
+def test_a_personal_loan_is_not_private(text):
+    assert said.private(text) is None
+
+
+@pytest.mark.parametrize("text", ["personal", "Private.", "that was personal", "यह निजी है"])
+def test_personal_on_its_own_is_about_the_last_entry(text):
+    assert said.only_private(text)
+    assert not said.only_private("shoes " + text)
+
+
+@pytest.mark.parametrize(
+    ("text", "what"),
+    [
+        ("home fund", "open"),
+        ("What is home fund?", "open"),
+        ("start home fund", "open"),
+        ("Hi FinBoy, Home Fund", "open"),
+        ("ഹോം ഫണ്ട് തുടങ്ങണം", "open"),
+        ("होम फ़ंड शुरू करो", "open"),
+        ("home fund balance", "left"),
+        ("how much is left in the home fund?", "left"),
+        ("ഹോം ഫണ്ടിൽ എത്ര ബാക്കിയുണ്ട്", "left"),
+        ("होम फंड में कितना बचा है", "left"),
+        ("leave home fund", "leave"),
+        ("ഹോം ഫണ്ട് നിർത്തണം", "leave"),
+        ("होम फंड बंद करो", "leave"),
+        ("home fund settings", "settings"),
+        ("home fund invite link", "invite"),
+        ("home fund limit 5000", "limit"),
+    ],
+)
+def test_what_a_message_about_the_home_fund_wants(text, what):
+    assert said.asked(text).what == what
+
+
+@pytest.mark.parametrize(
+    "text", ["home fund 500", "can i use my home fund for a car", "fund", "home loan", "tea 20"]
+)
+def test_other_messages_are_not_about_the_home_fund(text):
+    assert said.asked(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "how much is left?",
+        "what's left",
+        "balance",
+        "എത്ര ബാക്കിയുണ്ട്?",
+        "कितना बचा है",
+        "kitna paisa bacha hai",
+    ],
+)
+def test_asking_what_is_left(text):
+    assert said.asks_left(text)
+
+
+@pytest.mark.parametrize("text", ["how much did i spend", "is there any milk left", "500 left"])
+def test_other_questions_are_not(text):
+    assert not said.asks_left(text)
+
+
+def test_the_country_of_a_number():
+    assert [
+        said.country(n) for n in (UAE, INDIA, "447700900001", "15550000001", "33100000000")
+    ] == [
+        "971",
+        "91",
+        "44",
+        "1",
+        None,
+    ]

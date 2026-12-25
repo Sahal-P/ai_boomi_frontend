@@ -15,6 +15,7 @@ from finboy.core.languages import Language
 from finboy.db.models.ledger import EmailSource, SourceEvent, Transaction
 from finboy.db.models.mail import ImportRun
 from finboy.services.assistant.language import money
+from finboy.services.funds import entries
 from finboy.services.imports.runner import create_run, run_import
 from finboy.services.ingestion import screenshot
 from finboy.services.ingestion.normalize import minimize
@@ -48,6 +49,8 @@ def capture_screenshot(
     client: MetaClient,
     question: InboundQuestion,
     user_id: UUID | None = None,
+    *,
+    private: bool = False,
 ) -> Capture:
     try:
         image = client.download_image(question.media_id or "", question.mime_type or "")
@@ -70,6 +73,7 @@ def capture_screenshot(
         raw=screenshot.as_message(reading.line, question.provider_at),
         received_at=question.provider_at,
         category_hint=reading.category,  # a bill's kind of shop; payment screens have none
+        private=private,
     )
 
 
@@ -82,6 +86,7 @@ def record_voice(
     line: str,
     received_at: datetime,
     category: Category | None,
+    private: bool = False,
 ) -> Capture:
     """A pilot household's spoken payment line enters review exactly like a screenshot."""
     return _import_one(
@@ -94,6 +99,7 @@ def record_voice(
         received_at=received_at,
         category_hint=category,
         attempts=3,
+        private=private,
     )
 
 
@@ -105,6 +111,7 @@ def record_entry(
     entry_id: str,
     entry: statement.Statement,
     received_at: datetime,
+    private: bool = False,
 ) -> Capture:
     """Save the chosen web entry fields as one event through the shared import pipeline."""
     if entry.kind not in {"spent", "received"} or entry.day is None or entry.amount_minor is None:
@@ -144,6 +151,7 @@ def record_entry(
         raw=statement.as_message(line, received_at, sender=ENTRY_SENDER, subject="Added in FinBoy"),
         received_at=received_at,
         entry_event=event,
+        private=private,
     )
 
 
@@ -160,7 +168,10 @@ def _import_one(
     category_hint: Category | None = None,
     attempts: int = 1,
     entry_event: Event | None = None,
+    private: bool = False,
 ) -> Capture:
+    """Every entry a household makes itself passes here once, so this is where one made at home
+    becomes part of its Home Fund (services/funds/entries.py), unless it is `private`."""
     factory = sessionmaker(engine, expire_on_commit=False)
     for attempt in range(attempts):
         try:
@@ -204,6 +215,9 @@ def _import_one(
             .limit(1)
         ).first()
         created = bool(run.transactions_created)
+        if created and row is not None and not private:
+            entries.place(session, settings, user_id, row.id)
+            session.commit()
     if row is None:
         return Capture("no_payment")
     return Capture(

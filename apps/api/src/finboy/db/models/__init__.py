@@ -5,6 +5,7 @@ from finboy.db.models import billing as billing
 from finboy.db.models import changes as changes
 from finboy.db.models import conversations as conversations
 from finboy.db.models import feedback as feedback
+from finboy.db.models import funds as funds
 from finboy.db.models import money as money
 from finboy.db.models import statements as statements
 from finboy.db.models import visits as visits

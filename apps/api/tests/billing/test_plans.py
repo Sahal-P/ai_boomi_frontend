@@ -42,6 +42,8 @@ def subscription(**changes: object) -> SimpleNamespace:
         "grace_until": None,
         "renewal": "manual",
         "next_charge_on": None,
+        "product": "premium",
+        "fund_free_until": None,
     }
     values.update(changes)
     return SimpleNamespace(**values)

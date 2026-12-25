@@ -54,6 +54,8 @@ class WhatsAppBinding(Base):
     # when the household said yes; NULL again after Stop or "evening off".
     evening_offered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evening_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When FinBoy mentioned the Home Fund, once ever (docs/home-fund-round/contract.md).
+    fund_offered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class WhatsAppReceipt(Base):
@@ -74,7 +76,7 @@ class WhatsAppReceipt(Base):
             "'record_changed','amount_unclear','statement_unavailable','signup_full',"
             "'login_expired','usage_limit','web_not_available','invalid_document',"
             "'document_unavailable','premium_required','date_unclear','reply_unclear',"
-            "'prompt_answered','prompt_replaced','speech_unavailable')",
+            "'prompt_answered','prompt_replaced','speech_unavailable','invite_expired')",
             name="error_code",
         ),
         Index("ix_whatsapp_receipts_state_received_at", "state", "received_at"),
@@ -123,7 +125,9 @@ class WhatsAppPrompt(Base):
             "'reminder_opt_in','web_login','link','saved','pick_item','pick_category',"
             "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo',"
             "'evening_opt_in','evening','pick_group','drop_personal','clear_day',"
-            "'first_evening','stop_autopay')",
+            "'first_evening','stop_autopay','fund_start','fund_name','fund_language','fund_join',"
+            "'fund_topup','fund_same','fund_entry','fund_amount','fund_menu','fund_limit',"
+            "'fund_leave','fund_entries')",
             name="purpose",
         ),
         CheckConstraint("state IN ('open','answered','expired','superseded')", name="state"),
@@ -149,6 +153,16 @@ class WhatsAppPrompt(Base):
     # (docs/advisor-edits-round/contract.md).
     change_set_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("record_change_sets.id", ondelete="CASCADE"), index=True
+    )
+    # The Home Fund, invitation or money added a card is about (docs/home-fund-round).
+    fund_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("funds.id", ondelete="CASCADE"), index=True
+    )
+    fund_invite_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("fund_invites.id", ondelete="CASCADE"), index=True
+    )
+    fund_topup_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("fund_topups.id", ondelete="CASCADE"), index=True
     )
     # The message of several saved items this item's card belongs to (its "Undo all").
     group_id: Mapped[UUID | None] = mapped_column(
@@ -205,14 +219,15 @@ class WhatsAppCheckin(Base):
 
 
 class WhatsAppEveningSend(Base):
-    """One evening check-in, Sunday's week summary in its place (docs/evening-round), or a new
-    household's first evening (docs/day-two-round): unique per household number and day, written
-    before the send so nothing goes out twice."""
+    """One message FinBoy sends by itself: an evening check-in, Sunday's week summary in its place
+    (docs/evening-round), a new household's first evening (docs/day-two-round), or the Home Fund's
+    running-low and weekly messages to its payer (docs/home-fund-round). Unique per household
+    number and day, written before the send, so nobody gets two a day."""
 
     __tablename__ = "whatsapp_evening_sends"
     __table_args__ = (
         UniqueConstraint("binding_id", "day"),
-        CheckConstraint("kind IN ('evening','weekly','first')", name="kind"),
+        CheckConstraint("kind IN ('evening','weekly','first','fund_low','fund_week')", name="kind"),
         CheckConstraint("via IN ('message','template')", name="via"),
         CheckConstraint("state IN ('sending','sent','failed','unknown')", name="state"),
         CheckConstraint("provider_status IN ('sent','delivered','read','failed')", name="status"),

@@ -161,6 +161,18 @@ class Settings(BaseSettings):
     # categories by typing them in WhatsApp's category list. Off until the human releases it;
     # names made while it was on keep working, but no new ones are made and the web page hides.
     personal_categories_enabled: bool = False
+    # Home Fund round (docs/home-fund-round/contract.md): one balance for someone who sends money
+    # home and the family that spends it. Two switches, both off until the human releases them: the
+    # first lets people start and join funds, the second lets FinBoy mention the Home Fund by
+    # itself, once per person.
+    home_fund_enabled: bool = False
+    home_fund_offered: bool = False
+    # Approved templates (names only) for the payer outside WhatsApp's 24-hour window: the family
+    # joined, the fund is running low, and the weekly summary. Unset means that message only goes
+    # to a payer who wrote in the last day.
+    whatsapp_fund_joined_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
+    whatsapp_fund_low_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
+    whatsapp_fund_week_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
     # Approved templates (names only) for households outside WhatsApp's 24-hour window. Unset
     # means the check-in reaches only households that wrote in the last day; without the weekly
     # one, Sunday gets the usual check-in.
@@ -207,6 +219,9 @@ class Settings(BaseSettings):
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
     razorpay_plan_id: str | None = Field(default=None, pattern=r"^plan_[A-Za-z0-9]+$")
+    # The Home Fund's plans: ₹299 a month and ₹2,999 a year (billing/plans.py, PRODUCTS).
+    razorpay_fund_plan_id: str | None = Field(default=None, pattern=r"^plan_[A-Za-z0-9]+$")
+    razorpay_fund_year_plan_id: str | None = Field(default=None, pattern=r"^plan_[A-Za-z0-9]+$")
     razorpay_account_id: str | None = Field(default=None, pattern=r"^acc_[A-Za-z0-9]+$")
 
     # Admin round (docs/admin-round/contract.md): how long an admin session lasts. Admin accounts
@@ -244,6 +259,9 @@ class Settings(BaseSettings):
         "whatsapp_coach_template",
         "whatsapp_evening_template",
         "whatsapp_weekly_template",
+        "whatsapp_fund_joined_template",
+        "whatsapp_fund_low_template",
+        "whatsapp_fund_week_template",
         "openai_api_key",
         "deepseek_api_key",
         "resend_api_key",
@@ -280,6 +298,8 @@ class Settings(BaseSettings):
         "razorpay_key_secret",
         "razorpay_webhook_secret",
         "razorpay_plan_id",
+        "razorpay_fund_plan_id",
+        "razorpay_fund_year_plan_id",
         "razorpay_account_id",
         "r2_account_id",
         "r2_access_key_id",
@@ -385,6 +405,13 @@ class Settings(BaseSettings):
             and not self.billing_launch_date
         ):
             raise ValueError("Production billing requires an IST launch date")
+        if (
+            self.home_fund_enabled
+            and self.billing_enabled
+            and self.environment == "production"
+            and not (self.razorpay_fund_plan_id and self.razorpay_fund_year_plan_id)
+        ):
+            raise ValueError("The Home Fund requires its monthly and yearly Razorpay plans")
         return self
 
     @model_validator(mode="after")
@@ -452,6 +479,11 @@ class Settings(BaseSettings):
 
     def ai_model(self, provider: ModelProvider, openai_model: str | None) -> str | None:
         return DEEPSEEK_MODEL if provider == "deepseek" else openai_model
+
+    @property
+    def home_fund_mentioned(self) -> bool:
+        """FinBoy brings the Home Fund up by itself only while people can also start one."""
+        return self.home_fund_enabled and self.home_fund_offered
 
     @property
     def coach_active(self) -> bool:

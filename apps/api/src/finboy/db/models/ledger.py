@@ -160,6 +160,11 @@ class Transaction(Base):
     personal_category_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("personal_categories.id", ondelete="SET NULL"), index=True
     )
+    # The Home Fund this was paid from (docs/home-fund-round/contract.md); NULL is private, or no
+    # fund. Only the household's own entries ever point to one.
+    fund_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("funds.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -144,6 +144,9 @@ def merge_transactions(session: Session, *, user_id: UUID, keep_id: UUID, merge_
     merge.updated_at = now_ist()
     if keep.possible_duplicate_of_id == merge_id:
         keep.possible_duplicate_of_id = None
+    # The same payment stays in the Home Fund it was paid from, unless it was made private.
+    if merge.fund_id is not None and "fund_id" not in (keep.user_locked_fields or []):
+        keep.fund_id = merge.fund_id
     _lock_fields(session, keep, {"status", "dedupe"}, "manual_merge")
     keep.updated_at = now_ist()
     session.flush()

@@ -189,11 +189,17 @@ class CashFlowSimulation(BaseModel):
     )
 
 
-def money_summary(session: Session, *, user_id: UUID, period: PeriodSpec) -> MoneySummary:
+def money_summary(
+    session: Session, *, user_id: UUID, period: PeriodSpec, fund_id: UUID | None = None
+) -> MoneySummary:
+    """One period's figures; with `fund_id`, only what was paid from that Home Fund."""
     version = lock_snapshot(session, user_id)
     today = today_ist()
     start, end = period_dates(period, today)
-    rows = list(session.scalars(_transactions(user_id, start, end)))
+    query = _transactions(user_id, start, end)
+    if fund_id is not None:
+        query = query.where(Transaction.fund_id == fund_id)
+    rows = list(session.scalars(query))
     records = [transaction_view(row) for row in rows]
     # An explicit correction to a refund's own category is an intentional override.
     calculation_records = [
@@ -203,18 +209,17 @@ def money_summary(session: Session, *, user_id: UUID, period: PeriodSpec) -> Mon
         for row, view in zip(rows, records, strict=True)
     ]
     linked_ids = {row.linked_transaction_id for row in records if row.linked_transaction_id}
+    originals = select(Transaction).where(
+        Transaction.user_id == user_id,
+        Transaction.dataset == "household",
+        Transaction.id.in_(linked_ids),
+    )
+    if fund_id is not None:
+        # A purchase kept private stays private: its refund keeps its own category here.
+        originals = originals.where(Transaction.fund_id == fund_id)
     # A refund follows the original's corrected category, even across month boundaries.
     linked_categories = (
-        {
-            row.id: transaction_view(row).category
-            for row in session.scalars(
-                select(Transaction).where(
-                    Transaction.user_id == user_id,
-                    Transaction.dataset == "household",
-                    Transaction.id.in_(linked_ids),
-                )
-            )
-        }
+        {row.id: transaction_view(row).category for row in session.scalars(originals)}
         if linked_ids
         else {}
     )

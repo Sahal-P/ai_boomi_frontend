@@ -43,6 +43,7 @@ from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppPrompt
 from finboy.services.accounts import visits
 from finboy.services.conversations import store as conversation_log
 from finboy.services.feedback import service as feedback
+from finboy.services.funds import members as funds
 
 # Households that started on WhatsApp but have not agreed yet; newer unknown numbers wait.
 PENDING_LIMIT = 200
@@ -165,6 +166,8 @@ def remove_household_data(
     counts["feedback"] = feedback.remove_all(session, settings, user_id)
     # Where it came from stays only as an anonymous count (docs/ad-journey-round/contract.md).
     counts["signup_visits"] = visits.unlink(session, user_id)
+    # Their Home Fund ends, and what they put into it goes (docs/home-fund-round/contract.md).
+    counts["fund_members"] = funds.erase(session, user_id)
     # Changes Ask proposed, with the payee names and values they kept for Undo (advisor edits);
     # their WhatsApp cards go with them.
     remove("record_change_sets", delete(RecordChangeSet).where(RecordChangeSet.user_id == user_id))

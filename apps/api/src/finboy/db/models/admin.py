@@ -41,6 +41,11 @@ ACTIONS = (
     "feedback_viewed",
     "feedback_screenshot_opened",
     "feedback_status_changed",
+    # Home Fund round (docs/home-fund-round/contract.md).
+    "fund_invites_cancelled",
+    "fund_member_removed",
+    "fund_closed",
+    "fund_included",
 )
 
 

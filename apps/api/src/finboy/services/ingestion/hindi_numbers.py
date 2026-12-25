@@ -256,6 +256,30 @@ def find_amounts(text: str, *, entry: bool = False) -> list[int]:
     return found
 
 
+def words_and_amounts(text: str) -> list[str | Fraction]:
+    """The text as its words, with each amount as one value: "sent 2.5k AED" is ["sent", 2500,
+    "aed"]. Two numbers written side by side stay two, and one that can't be read is "?"."""
+    tokens = _tokens(text)
+    out: list[str | Fraction] = []
+    index = 0
+    while index < len(tokens):
+        if not _is_amount_token(tokens[index]):
+            out.append(tokens[index])
+            index += 1
+            continue
+        end = index + 1
+        while (
+            end < len(tokens)
+            and _is_amount_token(tokens[end])
+            and not (_NUMBER.fullmatch(tokens[end]) and _NUMBER.fullmatch(tokens[end - 1]))
+        ):
+            end += 1
+        value = _value(tokens[index:end])
+        out.append("?" if value is None else value)
+        index = end
+    return out
+
+
 def parse_amount(text: str, *, entry: bool = False) -> int | None:
     """Exactly one stated amount in paise, or None when absent or ambiguous."""
     amounts = find_amounts(text, entry=entry)
