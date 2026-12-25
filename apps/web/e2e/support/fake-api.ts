@@ -92,7 +92,11 @@ const envelope = (status: number, code: string): FakeResponse => ({
 
 /** Subscription round: synthetic plans as of 25 Nov 2026 (billing specs fix the browser clock there). */
 export const PLAN_NOW = "2026-11-25T10:00:00+05:30";
-export type PlanName = "awaiting-trial" | "trial" | "trial-ending" | "free" | "grace" | "autopay" | "included";
+export type PlanName =
+  | "awaiting-trial" | "trial" | "trial-ending" | "free" | "grace" | "autopay" | "included"
+  // Home Fund: a payer who can start it, once more after the free month, from ₹99 AutoPay, or on it;
+  // and the person at home, with the payer's side paid for or not.
+  | "fund-offer" | "fund-again" | "fund-from-premium" | "fund-on" | "fund-year" | "at-home" | "at-home-unpaid";
 const PREMIUM_ROUTES = new Set(["/api/v1/assistant/ask", "/api/v1/assistant/speak", "/api/v1/assistant/transcribe", "/api/v1/imports/gpay"]);
 const LINKS: Record<string, "en" | "hi" | "ml"> = { "en-link": "en", "hi-link": "hi", "ml-link": "ml" };
 
@@ -120,7 +124,35 @@ function planFixture(name: PlanName): Json {
     return { ...base, ...paid, state: "active", paid_through: "2026-12-24T00:00:00+05:30", renewal: "autopay", next_charge_on: "2026-12-24", can_pay: false };
   }
   if (name === "included") return { ...base, state: "included", trial_ends_at: null, can_pay: false };
+  const payer = { ...base, trial_ends_at: null, pays_home: true };
+  if (name === "fund-offer") return { ...payer, state: "free", premium: false };
+  if (name === "fund-again") return { ...payer, state: "free", premium: false, product: "home_fund", trial_ends_at: "2026-11-20T00:00:00+05:30", renewal: "off" };
+  if (name === "fund-from-premium") {
+    return { ...payer, state: "active", paid_through: "2026-12-10T00:00:00+05:30", renewal: "autopay", next_charge_on: "2026-12-10", autopay_status: "active" };
+  }
+  if (name === "fund-on" || name === "fund-year") {
+    const year = name === "fund-year";
+    return {
+      ...payer, product: "home_fund", period: year ? "year" : "month", price_minor: year ? 299900 : 29900, can_pay: false,
+      trial_ends_at: "2026-12-25T12:00:00+05:30", renewal: "autopay", next_charge_on: "2026-12-25", autopay_status: "authenticated",
+    };
+  }
+  if (name === "at-home" || name === "at-home-unpaid") {
+    const paid = name === "at-home";
+    return { ...base, state: paid ? "included" : "free", premium: paid, trial_ends_at: null, price_minor: null, can_pay: false, at_home: true };
+  }
   return base;
+}
+
+/** What the payer of a Home Fund is shown before paying, pinned for two hours. */
+function fundOffer(name: PlanName | undefined): Json | null {
+  const offer = {
+    token: "synthetic-fund-offer", expires_at: "2026-11-25T12:00:00+05:30", free_month: true,
+    first_charge_at: "2026-12-25T12:00:00+05:30", month_minor: 29900, year_minor: 299900,
+  };
+  if (name === "fund-offer" || name === "fund-from-premium") return offer;
+  if (name === "fund-again") return { ...offer, free_month: false, first_charge_at: null };
+  return null;
 }
 
 /** One calendar month on, on an ISO instant's own clock. */
@@ -256,6 +288,7 @@ export class FakeFinBoyApi {
   /** What the next uploaded statement turns out to be; errors use failNext on /imports/gpay. */
   statementOutcome: "imported" | "mismatch" = "imported";
   plan: Json | null;
+  fundOffer: Json | null;
   /** What PayU's answer is when the app next asks about a payment. */
   trialOffer = { token: "synthetic-trial-offer", expires_at: "2026-11-25T12:00:00+05:30", first_charge_at: "2026-12-25T12:00:00+05:30" };
   receipt: "started" | "paid" | "scheduled" | "pending" | "failed" = "paid";
@@ -278,6 +311,7 @@ export class FakeFinBoyApi {
     this.coachWhatsApp = scenario.coachWhatsApp ?? "off";
     this.name = scenario.name;
     this.plan = scenario.plan ? planFixture(scenario.plan) : null;
+    this.fundOffer = fundOffer(scenario.plan);
     const status = scenario.connection ?? "active";
     this.connection =
       status === "none"
@@ -392,18 +426,22 @@ export class FakeFinBoyApi {
       return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({
         language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: true,
         trial_offer: plan.awaiting_trial ? this.trialOffer : null,
+        fund_offer: this.fundOffer,
       });
     }
+    if (path === "/api/v1/billing/fund-offer") return ok(this.fundOffer);
     if (path === "/api/v1/billing/checkout" && method === "POST") return this.checkout(plan, body);
     if (path === "/api/v1/billing/receipt" && method === "POST") {
       const payment = this.payments.find((item) => item.id === body.payment_id);
       if (!payment) return envelope(404, "not_found");
       if (this.receipt === "paid" && payment.status !== "paid") this.settle(plan, payment);
       if (this.receipt !== "paid") payment.status = this.receipt;
-      const trial_started = plan.awaiting_trial === true && payment.status === "scheduled";
+      const home_fund = this.fundOffer !== null;
+      const trial_started = (home_fund ? this.fundOffer?.free_month : plan.awaiting_trial) === true && payment.status === "scheduled";
+      const first = home_fund ? this.fundOffer?.first_charge_at : this.trialOffer.first_charge_at;
       return ok({
-        status: payment.status, covers_to: payment.covers_to, autopay: trial_started, trial_started,
-        first_charge_at: trial_started ? this.trialOffer.first_charge_at : plan.trial_ends_at,
+        status: payment.status, covers_to: payment.covers_to, autopay: trial_started, trial_started, home_fund,
+        first_charge_at: trial_started ? first : plan.trial_ends_at,
       });
     }
     if (path === "/api/v1/billing/payments") {
@@ -424,6 +462,9 @@ export class FakeFinBoyApi {
     if (!plan.can_pay) return envelope(409, "already_paid");
     if (body.provider !== "razorpay") return envelope(422, "invalid_request");
     if (plan.awaiting_trial && body.trial_offer !== this.trialOffer.token) return envelope(409, "trial_offer_expired");
+    if (this.fundOffer && (!["fund_month", "fund_year"].includes(String(body.product)) || body.fund_offer !== this.fundOffer.token)) {
+      return envelope(409, "trial_offer_expired");
+    }
     const id = this.newPayment();
     return { status: 200, body: {
       checkout_id: id, key_id: "rzp_test_synthetic", subscription_id: "sub_synthetic",

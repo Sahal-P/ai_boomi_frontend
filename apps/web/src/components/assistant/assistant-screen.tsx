@@ -336,7 +336,7 @@ export function AssistantScreen() {
                 </Link>
                 ) and never picks funds or stocks.
               </p>
-            ) : premium.premium ? (
+            ) : !premium.sells ? (
               <p className="mt-2 text-center text-xs text-ink-soft">
                 FinBoy answers from your confirmed records and never picks funds or stocks.
               </p>

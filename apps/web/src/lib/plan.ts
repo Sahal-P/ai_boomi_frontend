@@ -46,6 +46,8 @@ function inDays(days: number): string {
 
 /** The account menu's one-line status. */
 export function statusLine(plan: Plan, now = new Date()): string {
+  if (plan.at_home) return "Free for you";
+  if (plan.product === "home_fund") return fundStatus(plan, now);
   if (plan.state === "included") return "Premium included";
   if (plan.state === "free") return "Free plan";
   if (plan.state === "grace") return "Payment didn't go through";
@@ -60,11 +62,31 @@ export function statusLine(plan: Plan, now = new Date()): string {
   return until ? `Premium until ${shortDate(until)}` : "Premium";
 }
 
+function fundStatus(plan: Plan, now: Date): string {
+  if (plan.state === "free") return "Home Fund paused";
+  if (plan.state === "grace") return "Payment didn't go through";
+  if (plan.autopay_status === "pending") return "Payment pending";
+  if (plan.autopay_status === "halted" || plan.autopay_status === "paused") return "AutoPay needs attention";
+  if (plan.state === "trial" && !paidAhead(plan) && plan.trial_ends_at) {
+    return `Home Fund · ${inDays(daysLeft(plan.trial_ends_at, now)).replace("left", "free")}`;
+  }
+  if (plan.renewal === "autopay") return "Home Fund · AutoPay on";
+  const until = premiumUntil(plan);
+  return until ? `Home Fund until ${shortDate(until)}` : "Home Fund";
+}
+
+/** Whether paid time runs past the free days. */
+function paidAhead(plan: Plan): boolean {
+  return Boolean(plan.paid_through && plan.trial_ends_at && new Date(plan.paid_through) > new Date(plan.trial_ends_at));
+}
+
 /** What Home should say about the plan, if anything; quiet until the last week. */
 export type Notice = { tone: "calm" | "attention"; text: string; action: string } | null;
 
 export function homeNotice(plan: Plan | null, now = new Date()): Notice {
-  if (!plan || plan.state === "included") return null;
+  if (!plan || plan.state === "included" || plan.at_home) return null;
+  // The Home Fund card says how the fund itself stands.
+  if (plan.pays_home && plan.state !== "grace") return null;
   if (plan.state === "grace") {
     return { tone: "attention", text: "Payment didn't go through", action: "Fix" };
   }

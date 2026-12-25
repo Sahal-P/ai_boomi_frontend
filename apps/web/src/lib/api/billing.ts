@@ -11,8 +11,14 @@ export const planSchema = z.object({
   renewal: z.enum(["manual", "autopay", "off"]).nullable(),
   next_charge_on: z.iso.date().nullable(),
   grace_until: instant.nullable(),
-  price_minor: z.number().int().positive(),
+  // Null for someone at home in a Home Fund: they are never shown a price.
+  price_minor: z.number().int().positive().nullable(),
   awaiting_trial: z.boolean().optional(),
+  // What the household pays for: Premium, or a Home Fund, which includes it for both people.
+  product: z.enum(["premium", "home_fund"]).default("premium"),
+  period: z.enum(["month", "year"]).default("month"),
+  at_home: z.boolean().default(false),
+  pays_home: z.boolean().default(false),
   can_pay: z.boolean(),
   autopay_status: z.enum(["created", "authenticated", "active", "pending", "halted", "paused", "resumed"]).nullable().default(null),
 });
@@ -33,6 +39,7 @@ const receiptSchema = z.object({
   covers_to: instant.nullable(),
   autopay: z.boolean(),
   trial_started: z.boolean().optional(),
+  home_fund: z.boolean().default(false),
 });
 export type Receipt = z.infer<typeof receiptSchema>;
 
@@ -49,10 +56,25 @@ const paymentSchema = z.object({
 });
 export type Payment = z.infer<typeof paymentSchema>;
 
+/** A Home Fund's price and first payment date, as shown to the person who pays for it. */
+const fundOfferSchema = z.object({
+  token: z.string().min(1).max(512),
+  expires_at: instant,
+  free_month: z.boolean(),
+  // Null: the first payment is taken at once.
+  first_charge_at: instant.nullable(),
+  month_minor: z.number().int().positive(),
+  year_minor: z.number().int().positive(),
+});
+export type FundOffer = z.infer<typeof fundOfferSchema>;
+export type FundProduct = "fund_month" | "fund_year";
+export type FundChoice = { product: FundProduct; offer: FundOffer };
+
 const linkSchema = z.object({
   language: z.enum(["en", "hi", "ml"]),
   can_prefill_whatsapp: z.boolean().optional(),
   trial_offer: z.object({ token: z.string(), expires_at: instant, first_charge_at: instant }).nullish(),
+  fund_offer: fundOfferSchema.nullish(),
   plan: planSchema,
   whatsapp_number: z
     .string()
@@ -76,10 +98,16 @@ export type Confirmation = {
   razorpay_signature: string;
 };
 
-export const startCheckout = () =>
+const chosen = (fund?: FundChoice) => (fund ? { product: fund.product, fund_offer: fund.offer.token } : {});
+
+export const startCheckout = (fund?: FundChoice) =>
   requestJson("/api/v1/billing/checkout", checkoutSchema, {
-    method: "POST", ...jsonBody({ provider: "razorpay" }),
+    method: "POST", ...jsonBody({ provider: "razorpay", ...chosen(fund) }),
   });
+
+/** Null unless the signed-in person pays for a Home Fund that isn't on AutoPay yet. */
+export const getFundOffer = (signal?: AbortSignal) =>
+  requestJson("/api/v1/billing/fund-offer", fundOfferSchema.nullable(), { signal });
 
 export const confirmCheckout = (confirmation: Confirmation, token?: string) =>
   requestJson(token ? "/api/v1/billing/link/checkout/confirm" : "/api/v1/billing/checkout/confirm",
@@ -101,10 +129,10 @@ export const cancelAutopay = () =>
 export const getPayLink = (token: string, signal?: AbortSignal) =>
   requestJson("/api/v1/billing/link", linkSchema, { method: "POST", ...jsonBody({ token }), signal });
 
-export const startLinkCheckout = (token: string, prefillWhatsApp = false, trialOffer?: string) =>
+export const startLinkCheckout = (token: string, prefillWhatsApp = false, trialOffer?: string, fund?: FundChoice) =>
   requestJson("/api/v1/billing/link/checkout", checkoutSchema, {
     method: "POST",
-    ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}), ...(trialOffer ? { trial_offer: trialOffer } : {}) }),
+    ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}), ...(trialOffer ? { trial_offer: trialOffer } : {}), ...chosen(fund) }),
   });
 
 /** What happened in Razorpay's window. `keepalive` lets it finish as the page goes; never throws. */

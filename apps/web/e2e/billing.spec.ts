@@ -1,6 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { type FakeFinBoyApi, PLAN_NOW } from "./support/fake-api.ts";
 import { expect, intersects, test } from "./support/fixtures.ts";
+import { interceptRazorpay, openedWith } from "./support/razorpay.ts";
 
 // Subscription round (docs/subscription-round/contract.md). Plans, payments and links are the
 // double's synthetic ones, on 25 Nov 2026; Razorpay's checkout page is intercepted and never reached.
@@ -10,41 +11,6 @@ const household = { authRequired: true, signedIn: true, selfServe: true, emptyLe
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(PLAN_NOW));
 });
-
-/** Razorpay's window: pays at once, is closed, or refuses the payment and is then closed. */
-async function interceptRazorpay(page: Page, dismiss = false, refuses = false) {
-  await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
-    await route.fulfill({ contentType: "text/javascript", body: `
-      window.Razorpay = class {
-        constructor(options) { this.options = options; }
-        on(event, heard) { if (event === "payment.failed") this.failed = heard; }
-        open() {
-          // Kept in the tab: the page may reload itself with the result before a test looks.
-          sessionStorage.setItem("razorpay-test", JSON.stringify({
-            language: this.options.config?.display.language ?? "none",
-            contact: this.options.prefill?.contact ?? null,
-          }));
-          if (${refuses}) {
-            this.failed?.({ error: { reason: "payment_declined", description: "someone@bank refused" } });
-          }
-          if (${dismiss}) {
-            this.options.modal.ondismiss();
-            return;
-          }
-          this.options.handler({
-            razorpay_payment_id: "pay_synthetic",
-            razorpay_subscription_id: this.options.subscription_id,
-            razorpay_signature: "a".repeat(64)
-          });
-        }
-      };
-    ` });
-  });
-}
-
-/** The language and phone number Razorpay's window was last opened with. */
-const openedWith = (page: Page) =>
-  page.evaluate(() => JSON.parse(sessionStorage.getItem("razorpay-test") ?? "null") as unknown);
 
 const upgradeSheet = (page: Page) => page.getByRole("dialog", { name: "₹99 / month" });
 
@@ -280,7 +246,7 @@ test.describe("a WhatsApp pay link", () => {
     await expect(page.getByRole("heading", { name: "सदस्यता तय है" })).toBeVisible();
     expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
       .toEqual({ token: "hi-link", provider: "razorpay", prefill_whatsapp: true });
-    expect(await openedWith(page)).toEqual({ language: "hi", contact: "+919000000071" });
+    expect(await openedWith(page)).toMatchObject({ language: "hi", contact: "+919000000071" });
   });
 
   test("speaks Malayalam, and says plainly when a link has expired", async ({ page }) => {
@@ -372,7 +338,7 @@ test.describe("the WhatsApp signup trial", () => {
       expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
         .toEqual({ token: `${language}-link`, provider: "razorpay", prefill_whatsapp: true, trial_offer: api.trialOffer.token });
       // Razorpay has Hindi but no Malayalam.
-      expect(await openedWith(page)).toEqual({ language: language === "hi" ? "hi" : "none", contact: "+919000000071" });
+      expect(await openedWith(page)).toMatchObject({ language: language === "hi" ? "hi" : "none", contact: "+919000000071" });
     });
   }
 

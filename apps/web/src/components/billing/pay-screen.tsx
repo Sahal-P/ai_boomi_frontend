@@ -4,14 +4,25 @@ import { Camera, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuest
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { FundOffer } from "@/components/billing/fund-offer";
 import { PaymentResult, useReceipt } from "@/components/billing/payment-result";
 import { TrialOffer } from "@/components/billing/trial-offer";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
-import { FreeMonthArt } from "@/components/illustrations/scenes";
+import { FreeMonthArt, SmallHomeFundArt } from "@/components/illustrations/scenes";
 import { Button } from "@/components/ui/button";
-import { confirmCheckout, getPayLink, getReceipt, type PayLink, reportTrialStep, startLinkCheckout, type StopReason } from "@/lib/api/billing";
+import {
+  confirmCheckout,
+  type FundProduct,
+  getPayLink,
+  getReceipt,
+  type PayLink,
+  reportTrialStep,
+  startLinkCheckout,
+  type StopReason,
+} from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
+import { FUND_PAY_WORDS, fundDescription } from "@/lib/fund-pay-copy";
 import { isInAppBrowser } from "@/lib/in-app-browser";
 import { describeProblem, hasCode, type Problem } from "@/lib/messages";
 import { PAY_WORDS, payDate, type PayLanguage } from "@/lib/pay-copy";
@@ -62,7 +73,8 @@ function onHashChange(changed: () => void) {
 
 /**
  * The page a WhatsApp pay link opens: no sign-in, in the chat's language, showing only the price,
- * the trial date and the result after Razorpay Checkout.
+ * the first payment date and the result after Razorpay Checkout. Someone who pays for a Home Fund
+ * sees that offer; someone at home in one sees that there is nothing to pay.
  */
 export function PayScreen() {
   const payment = useSearchParams().get("payment");
@@ -77,14 +89,18 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [link, setLink] = useState<PayLink | null>(null);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [openTrial, setOpenTrial] = useState<{ id: string; waitMs: number } | null>(null);
+  const [openCheckout, setOpenCheckout] = useState<{ id: string; waitMs: number } | null>(null);
+  const [fundProduct, setFundProduct] = useState<FundProduct>("fund_month");
   const [reviewDate, setReviewDate] = useState(false);
   // After Razorpay's window is closed unfinished: asking what stopped them, then their answer.
   const [stopped, setStopped] = useState<"asking" | StopReason | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
-  const trialOffer = link?.trial_offer;
+  const fundWords = FUND_PAY_WORDS[language];
+  const fundOffer = link?.fund_offer ?? null;
+  const trialOffer = fundOffer ? null : link?.trial_offer;
+  const pinned = fundOffer ?? trialOffer;
   // The household's number goes to Razorpay with Start, so nobody has to type it there.
   const sharesNumber = link?.can_prefill_whatsapp === true;
   const expired = refused || (token === null && !payment);
@@ -108,9 +124,9 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
 
   // Returning from a UPI app can leave Razorpay's modal open without a browser callback.
   // The signed webhook can verify the trial independently. A full navigation removes the modal.
-  useReceipt(openTrial?.id ?? null, () => {
-    if (openTrial) window.location.replace(`/pay?payment=${openTrial.id}`);
-  }, openTrial?.waitMs);
+  useReceipt(openCheckout?.id ?? null, () => {
+    if (openCheckout) window.location.replace(`/pay?payment=${openCheckout.id}`);
+  }, openCheckout?.waitMs);
 
   /** Someone who approved in their payment app may close the window before it says so. If the
    *  confirmation comes a little later still, the page moves on to the result by itself. */
@@ -122,7 +138,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     }
     reportTrialStep(payToken, { step: "closed" });
     setStopped("asking");
-    setOpenTrial({ id: checkoutId, waitMs: AFTER_CLOSING_MS });
+    setOpenCheckout({ id: checkoutId, waitMs: AFTER_CLOSING_MS });
   }
 
   function answer(reason: StopReason) {
@@ -138,18 +154,24 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     setStopped(null);
     try {
       await loadRazorpay();
-      const checkout = await startLinkCheckout(token, sharesNumber, trialOffer?.token);
-      if (trialOffer) {
-        const untilExpiry = Date.parse(trialOffer.expires_at) - Date.now();
-        setOpenTrial({ id: checkout.checkout_id, waitMs: Math.max(0, untilExpiry) + 60_000 });
+      const checkout = await startLinkCheckout(
+        token,
+        sharesNumber,
+        trialOffer?.token,
+        fundOffer ? { product: fundProduct, offer: fundOffer } : undefined,
+      );
+      if (pinned) {
+        const untilExpiry = Date.parse(pinned.expires_at) - Date.now();
+        setOpenCheckout({ id: checkout.checkout_id, waitMs: Math.max(0, untilExpiry) + 60_000 });
       }
       const authorization = await openRazorpay(checkout, {
         hindi: language === "hi",
+        ...(fundOffer ? { description: fundDescription(fundOffer, fundProduct) } : {}),
         ...(trialOffer ? { onFailed: (failure) => reportTrialStep(token, { step: "failed", failure }) } : {}),
       });
-      setOpenTrial(null);
+      setOpenCheckout(null);
       if (!authorization) {
-        if (trialOffer) await closedUnfinished(token, checkout.checkout_id);
+        if (pinned) await closedUnfinished(token, checkout.checkout_id);
         return;
       }
       try {
@@ -158,7 +180,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         router.replace(`/pay?payment=${checkout.checkout_id}`);
       }
     } catch (error) {
-      setOpenTrial(null);
+      setOpenCheckout(null);
       if (hasCode(error, "trial_offer_expired")) {
         try {
           setLink(await getPayLink(token));
@@ -178,21 +200,24 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     ? `https://wa.me/${link.whatsapp_number}`
     : null;
 
-  const startingTrial = !payment && !expired && plan?.awaiting_trial === true;
+  const startingFund = !payment && !expired && fundOffer !== null;
+  const startingTrial = !payment && !expired && !startingFund && plan?.awaiting_trial === true;
+  const Drawing = startingFund ? SmallHomeFundArt : startingTrial ? FreeMonthArt : null;
 
   return (
     <main className="moment moment-page min-h-dvh" lang={language}>
       <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 py-10 sm:px-8">
         {/* The drawing hangs beside the logo, which stays where it was while the link loaded. */}
-        <div className={cn("flex", startingTrial && "-mt-4 -mb-3 items-start justify-between gap-4")}>
-          <Brand className={startingTrial ? "mt-4" : ""} />
-          {startingTrial && <FreeMonthArt className="w-[6.25rem] shrink-0 sm:w-32" />}
+        <div className={cn("flex", Drawing && "-mt-4 -mb-3 items-start justify-between gap-4")}>
+          <Brand className={Drawing ? "mt-4" : ""} />
+          {Drawing && <Drawing className="w-[6.25rem] shrink-0 sm:w-32" />}
         </div>
         {payment ? (
           <>
             <PaymentResult
               paymentId={payment}
               words={words.result}
+              fundWords={fundWords.result}
               formatDate={(value) => payDate(value, language)}
               onPage
               onDone={() => (backToChat ? window.location.assign(backToChat) : router.replace("/pay"))}
@@ -228,6 +253,44 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
               {words.loading}
             </p>
           )
+        ) : fundOffer ? (
+          <FundOffer
+            language={language}
+            offer={fundOffer}
+            product={fundProduct}
+            onProduct={setFundProduct}
+            onPremium={plan.product === "premium" && plan.renewal === "autopay"}
+            sharesNumber={sharesNumber}
+            busy={busy}
+            refreshed={reviewDate}
+            unfinished={stopped !== null}
+            problem={problem}
+            onStart={() => void pay()}
+          />
+        ) : plan.at_home || plan.price_minor === null || plan.product === "home_fund" ? (
+          <>
+            <header>
+              <h1 className="text-[2.25rem] leading-[1.1] font-extrabold tracking-[-0.04em] text-balance">
+                {plan.product === "home_fund" ? fundWords.result.paid : fundWords.freeTitle}
+              </h1>
+              <p className="mt-3 text-base leading-relaxed text-sunflower-ink">
+                {plan.product !== "home_fund"
+                  ? fundWords.freeDetail
+                  : plan.next_charge_on
+                    ? fundWords.next(payDate(`${plan.next_charge_on}T12:00:00+05:30`, language))
+                    : until
+                      ? fundWords.result.paidThrough(payDate(until, language))
+                      : fundWords.lead}
+              </p>
+            </header>
+            {backToChat && (
+              <Button asChild>
+                <a href={backToChat}>
+                  <MessageCircle aria-hidden="true" /> {words.back}
+                </a>
+              </Button>
+            )}
+          </>
         ) : startingTrial ? (
           <TrialOffer
             language={language}

@@ -177,6 +177,61 @@ export function FreeMonthArt({ className }: { className?: string }) {
   );
 }
 
+/** The Home Fund: money on its way to a house with a heart in it. */
+export function HomeFundArt({ className }: { className?: string }) {
+  return (
+    <Art viewBox="0 0 240 170" className={cn("text-ink", className)}>
+      {(dots) => (
+        <>
+          <path d="M133 34h17v44h-17Z" fill="#fff" />
+          <path d="M44 78V142a10 10 0 0 0 10 10H146a10 10 0 0 0 10-10V78L100 32Z" fill="#fff" />
+          <path d="M156 78V142a10 10 0 0 1-10 10H128V56Z" fill={dots} stroke="none" />
+          <path d="M44 78V142a10 10 0 0 0 10 10H146a10 10 0 0 0 10-10V78" />
+          <path d="M30 88L100 30l70 58" fill={SUNFLOWER} />
+          <path d="M30 88L100 30l70 58" strokeWidth={4} />
+          <path
+            transform="translate(76 94) scale(2)"
+            d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+            fill={SUNFLOWER}
+            strokeWidth={1.25}
+          />
+          <path d="M196 98c0-16-6-28-18-34" strokeWidth={2.2} strokeDasharray="0.5 6" />
+          <RupeeCoin x={196} y={126} r={25} dots={dots} />
+          <Sparkle x={34} y={42} r={10} />
+          <Sparkle x={208} y={42} r={8} />
+          <Sparkle x={22} y={132} r={6} />
+          <circle cx="216" cy="78" r="2.5" {...dot} />
+        </>
+      )}
+    </Art>
+  );
+}
+
+/** The same house, drawn small and bolder, beside the logo on the pay page. */
+export function SmallHomeFundArt({ className }: { className?: string }) {
+  return (
+    <Art viewBox="0 0 128 92" className={cn("text-ink", className)}>
+      {(dots) => (
+        <>
+          <path d="M26 42V76a8 8 0 0 0 8 8H80a8 8 0 0 0 8-8V42L57 17Z" fill="#fff" />
+          <path d="M17 48L57 14l40 34" fill={SUNFLOWER} />
+          <path d="M17 48L57 14l40 34" strokeWidth={4} />
+          <path
+            transform="translate(40.5 49) scale(1.38)"
+            d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
+            fill={SUNFLOWER}
+            strokeWidth={2.5 / 1.38}
+          />
+          <RupeeCoin x={101} y={69} r={18} dots={dots} />
+          <Sparkle x={12} y={26} r={7} />
+          <Sparkle x={114} y={26} r={9} />
+          <circle cx="11" cy="66" r="2" {...dot} />
+        </>
+      )}
+    </Art>
+  );
+}
+
 /** Nothing this month: an empty calendar page and the ₹ coin. */
 export function EmptyMonthArt({ className }: { className?: string }) {
   return (

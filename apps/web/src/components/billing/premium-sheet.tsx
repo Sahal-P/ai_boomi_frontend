@@ -2,16 +2,14 @@
 
 import { Camera, FileText, LoaderCircle, Lock, MessageCircleQuestion, Mic } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useId } from "react";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { confirmCheckout, type Plan, startCheckout } from "@/lib/api/billing";
-import { describeProblem, type Problem } from "@/lib/messages";
+import { useWebCheckout } from "@/hooks/use-web-checkout";
+import { type Plan, startCheckout } from "@/lib/api/billing";
 import { FEATURE_LINES, type Feature, premiumUntil, rupees, shortDate, startsLine } from "@/lib/plan";
-import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
 
 export const BENEFITS = [
   { key: "voice", icon: Mic, text: "Voice notes and spoken replies, in English, Hindi and Malayalam" },
@@ -33,38 +31,9 @@ export function PremiumSheet({
 }) {
   const ids = useId();
   const wide = useMediaQuery("(min-width: 640px)");
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const { busy, problem, pay, clear } = useWebCheckout(onOpenChange);
 
-  async function pay() {
-    setBusy(true);
-    setProblem(null);
-    try {
-      await loadRazorpay();
-      const checkout = await startCheckout();
-      onOpenChange(false);
-      // Remove the sheet and its focus trap before Razorpay mounts the secure dialog.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const authorization = await openRazorpay(checkout);
-      if (!authorization) {
-        onOpenChange(true);
-        return;
-      }
-      try {
-        await confirmCheckout(authorization);
-      } finally {
-        router.push(`/plan?payment=${checkout.checkout_id}`);
-      }
-    } catch (error) {
-      setProblem(describeProblem(error, "AutoPay couldn't start"));
-      onOpenChange(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const price = rupees(plan.price_minor);
+  const price = rupees(plan.price_minor ?? 0);
   const starts = startsLine(plan);
   const until = premiumUntil(plan);
 
@@ -74,7 +43,7 @@ export function PremiumSheet({
       onOpenChange={(next) => {
         if (busy) return;
         onOpenChange(next);
-        if (!next) setProblem(null);
+        if (!next) clear();
       }}
     >
       <SheetContent
@@ -113,7 +82,7 @@ export function PremiumSheet({
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                void pay();
+                void pay(() => startCheckout());
               }}
             >
               {starts && <p className="rounded-2xl bg-ink/[0.04] p-3 text-sm leading-relaxed">{starts}</p>}

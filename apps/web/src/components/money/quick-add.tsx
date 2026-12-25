@@ -427,7 +427,7 @@ export function QuickAdd({
                   disabled={action.busy !== null || voice.state.step === "transcribing"}
                 >
                   <Mic aria-hidden="true" /> {voice.state.step === "transcribing" ? "Listening…" : "Say it"}
-                  {!premium.premium && <PremiumPill />}
+                  {premium.sells && <PremiumPill />}
                 </Button>
               )}
               <Button

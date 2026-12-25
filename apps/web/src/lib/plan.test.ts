@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { type Plan, planSchema, startCheckout } from "./api/billing.ts";
 import { sessionSchema } from "./api/auth.ts";
 import { ApiError, requestJson } from "./api/http.ts";
+import { FUND_PAY_WORDS, fundDescription, fundPrice, yearSaves } from "./fund-pay-copy.ts";
 import { payDate } from "./pay-copy.ts";
 import { daysLeft, homeNotice, premiumUntil, rupees, shortDate, startsLine, statusLine } from "./plan.ts";
 import { onPremiumRequired } from "./premium-events.ts";
@@ -52,6 +53,34 @@ test("the account menu names every plan state in a few words", () => {
     "Premium until 2 Jan",
     "paid during the trial: the paid month follows it",
   );
+});
+
+test("a Home Fund names itself, and the person at home is never told a price", () => {
+  const fund = { pays_home: true, product: "home_fund", price_minor: 29900, renewal: "autopay", can_pay: false } as const;
+  assert.equal(statusLine(plan({ ...fund, trial_ends_at: "2026-12-25T12:00:00+05:30" }), NOW), "Home Fund · 30 days free");
+  assert.equal(
+    statusLine(plan({ ...fund, state: "active", trial_ends_at: "2026-10-01T00:00:00+05:30", paid_through: "2026-12-24T00:00:00+05:30" }), NOW),
+    "Home Fund · AutoPay on",
+  );
+  assert.equal(statusLine(plan({ ...fund, state: "free", premium: false, renewal: "off" }), NOW), "Home Fund paused");
+  assert.equal(homeNotice(plan({ ...fund, state: "free", premium: false }), NOW), null, "the Home Fund card says so instead");
+  assert.equal(homeNotice(plan({ ...fund, state: "grace" }), NOW)?.text, "Payment didn't go through");
+  for (const state of ["included", "free"] as const) {
+    const home = plan({ at_home: true, state, premium: state === "included", trial_ends_at: null, price_minor: null, can_pay: false });
+    assert.equal(statusLine(home, NOW), "Free for you");
+    assert.equal(homeNotice(home, NOW), null);
+  }
+});
+
+test("a year of the Home Fund paid at once saves money, in every language", () => {
+  const offer = { token: "t", expires_at: "2026-11-25T12:00:00+05:30", free_month: true, first_charge_at: null, month_minor: 29900, year_minor: 299900 };
+  assert.equal(yearSaves(offer), "₹589");
+  assert.equal(fundDescription(offer, "fund_year"), "FinBoy Home Fund · ₹2,999/year");
+  for (const words of Object.values(FUND_PAY_WORDS)) {
+    assert.deepEqual(Object.keys(words).sort(), Object.keys(FUND_PAY_WORDS.en).sort());
+    assert.ok(words.until.after.fund_month(fundPrice(offer, "fund_month")).includes("₹299"));
+    assert.ok(words.approve.fund_year(fundPrice(offer, "fund_year")).includes("₹2,999"));
+  }
 });
 
 test("Home stays quiet until the last week, then offers to keep Premium", () => {

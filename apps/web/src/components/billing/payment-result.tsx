@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getReceipt, type Receipt } from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
+import { FUND_PAY_WORDS } from "@/lib/fund-pay-copy";
 import { shortDate } from "@/lib/plan";
 
 const FIRST_DELAY = 1_500;
@@ -89,7 +90,8 @@ export function PaymentResult({
   onRetry,
   formatDate = shortDate,
   onPage = false,
-  words = {
+  fundWords = FUND_PAY_WORDS.en.result,
+  words: premiumWords = {
     paid: "You're on Premium",
     trialStarted: "Trial started",
     paidThrough: (date: string) => `Paid through ${date}.`,
@@ -116,6 +118,8 @@ export function PaymentResult({
   formatDate?: (value: string) => string;
   /** The pay page is itself a yellow moment: the result sits on it, stacked, instead of a card. */
   onPage?: boolean;
+  /** Used once the receipt says it was for a Home Fund. */
+  fundWords?: typeof FUND_PAY_WORDS.en.result;
   words?: {
     paid: string;
     trialStarted: string;
@@ -136,6 +140,7 @@ export function PaymentResult({
   };
 }) {
   const { receipt, waitedLong } = useReceipt(paymentId, onPaid);
+  const words = receipt?.home_fund ? fundWords : premiumWords;
   const failed = paymentId === "unknown" || receipt?.status === "failed" || receipt?.status === "abandoned";
 
   if (receipt?.status === "cancelled") {

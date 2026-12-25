@@ -68,13 +68,18 @@ export function failureCode(response: unknown): FailureCode {
 }
 
 type WindowOptions = {
+  /** What Razorpay's window says is being paid for. */
+  description?: string;
   /** Razorpay's own languages include Hindi but not Malayalam. */
   hindi?: boolean;
   onFailed?: (code: FailureCode) => void;
 };
 
 /** Opens Razorpay's window; null when it is closed without a payment. */
-export async function openRazorpay(checkout: Checkout, { hindi, onFailed }: WindowOptions = {}): Promise<Confirmation | null> {
+export async function openRazorpay(
+  checkout: Checkout,
+  { description = "FinBoy Premium · ₹99/month", hindi, onFailed }: WindowOptions = {},
+): Promise<Confirmation | null> {
   await loadRazorpay();
   const Razorpay = window.Razorpay;
   if (!Razorpay) throw new Error("Razorpay checkout could not load");
@@ -84,7 +89,7 @@ export async function openRazorpay(checkout: Checkout, { hindi, onFailed }: Wind
       subscription_id: checkout.subscription_id,
       name: "FinBoy",
       image: new URL("/brand/finboy-icon-192.png", window.location.origin).href,
-      description: "FinBoy Premium · ₹99/month",
+      description,
       ...(checkout.prefill_contact ? { prefill: { contact: checkout.prefill_contact } } : {}),
       ...(hindi ? { config: { display: { language: "hi" } } } : {}),
       theme: { color: "#fed234" },
