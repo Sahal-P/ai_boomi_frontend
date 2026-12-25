@@ -1181,21 +1181,29 @@ def mark(readings: list[Statement], prepared: Prepared | None) -> list[Statement
 
 
 def fill_name(conversation: Conversation, readings: list[Statement], text: str) -> list[Statement]:
-    """The reader leaves the name out of "Arjun 50000", because nobody says what it was. FinBoy
-    keeps it, so the entry shows who it names and is asked about (`_names_them`)."""
+    """A larger amount beside the other person's name. With nothing else said, like "Arjun 50000",
+    it is most likely the money sent home, so it is read that way whatever the AI made of it. With
+    other words the AI's reading stays, and keeps the name if the AI left it out. Either way
+    FinBoy then asks (`_ask_entry`)."""
     reading = readings[0]
     if (
         len(readings) != 1
-        or reading.kind != "spent"
-        or reading.counterparty
+        or reading.kind not in {"spent", "received"}
         or reading.private
         or (reading.amount_minor or 0) < ASK_FROM
-        or reading.category not in topups.UNSORTED
         or (seat := seat_of(conversation)) is None
     ):
         return readings
-    name = said.them(text, other_name(conversation, seat), seat.role)
-    return readings if name is None else [replace(reading, counterparty=name)]
+    name = other_name(conversation, seat)
+    who = said.them(text, name, seat.role)
+    if who is None:
+        return readings
+    if said.just_them(text, today_ist(), name, seat.role):
+        kind = "spent" if seat.role == "payer" else "received"
+        return [replace(reading, kind=kind, counterparty=who, category="remittance")]
+    if reading.kind == "spent" and not reading.counterparty and reading.category in topups.UNSORTED:
+        return [replace(reading, counterparty=who)]
+    return readings
 
 
 # --- Settings ------------------------------------------------------------------------------------

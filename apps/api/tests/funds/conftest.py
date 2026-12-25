@@ -159,6 +159,20 @@ def chats(monkeypatch) -> Iterator[World]:
         engine.dispose()
 
 
+# What the two readers, OpenAI's and production's DeepSeek, made of these on 25 December 2026.
+# They don't agree on which way the money went, so the Home Fund doesn't go by them.
+ONLY_A_NAME = {
+    "Arjun 12000": ("spent", None, "other"),
+    "അർജുൻ 12000": ("unclear", None, "other"),
+    "अर्जुन 12000": ("spent", "अर्जुन", "other"),
+    "Arjun 60000": ("spent", "Arjun", "other"),
+    "Arjun 12000 പഴച്ചു": ("spent", None, "other"),  # a voice note lost the word for "sent"
+    "Amma 46000": ("received", "Amma", "remittance"),
+    "home 46000": ("spent", None, "rent"),
+    "wife 46000": ("spent", "wife", "remittance"),
+}
+
+
 def by_rules(text: str, _settings: Settings, today: date) -> list[Statement]:
     """What production's reader answers for these short entries, without a model."""
     parts = [part.strip() for part in JOINS.split(text) if part.strip()]
@@ -167,11 +181,12 @@ def by_rules(text: str, _settings: Settings, today: date) -> list[Statement]:
         amount = parse_amount(part, entry=True)
         got = re.search(r"\bgot\b|കിട്ടി|मिले", part)
         name = re.sub(r"[\d,.]+|\bgot\b", "", part).strip() or None
-        alone = name in {"Arjun", "അർജുൻ", "अर्जुन", "Amma", "home", "wife"}
+        if part in ONLY_A_NAME:
+            kind, payee, category = ONLY_A_NAME[part]
+            found.append(Statement(kind, amount, payee, "unknown", today, category))  # type: ignore[arg-type]
+            continue
         category = (
-            "other"  # nobody says what "Arjun 12000" was: no payee and no category
-            if alone
-            else "health"
+            "health"
             if "medicine" in part
             else "other_income"
             if got
@@ -183,7 +198,7 @@ def by_rules(text: str, _settings: Settings, today: date) -> list[Statement]:
             Statement(
                 "received" if got else "spent" if amount else "unclear",
                 amount,
-                name if amount and not got and not alone else None,
+                name if amount and not got else None,
                 "unknown",
                 today,
                 category,  # type: ignore[arg-type]

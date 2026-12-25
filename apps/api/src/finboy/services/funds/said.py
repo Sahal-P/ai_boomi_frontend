@@ -236,6 +236,24 @@ def them(text: str, name: str | None, role: Role) -> str | None:
     return None
 
 
+def just_them(text: str, today: date, name: str | None, role: Role) -> bool:
+    """Only the other person and one amount, like "Arjun 50000": neither sent nor paid was said.
+    "to Arjun" from the home, or "from Amma" from the payer, says that it is something else."""
+    if _asks(text) or len(text.split()) > LONGEST:
+        return False
+    found = _split(words_and_amounts(_plain(_whole(text), today)[0]), None)
+    if found is None or found[2] is not None or len(found[1]) != 1:
+        return False
+    words = found[0]
+    folded = {fold(word) for word in words}
+    if folded & (TO if role == "home" else SOURCE):
+        return False
+    if role == "home" and any(_dative(word) for word in words):
+        return False
+    rest = [word for word in words if fold(word) not in FILLER | MANNER]
+    return bool(rest) and all(them(word, name, role) is not None for word in rest)
+
+
 def _asks(text: str) -> bool:
     return "?" in text or "？" in text
 

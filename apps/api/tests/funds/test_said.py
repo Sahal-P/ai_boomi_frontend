@@ -325,6 +325,44 @@ def test_every_button_the_fund_sends_has_an_answer():
     assert known <= choices, known - choices
 
 
+@pytest.mark.parametrize(
+    "text,role",
+    [
+        ("Arjun 50000", "home"),
+        ("arjun 50,000 today", "home"),
+        ("അർജുൻ 50000", "home"),
+        ("from Arjun 50000", "home"),
+        ("Amma 50000", "payer"),
+        ("അമ്മയ്ക്ക് 50000 രൂപ", "payer"),
+        ("home 50000", "payer"),
+        ("to wife 50000", "payer"),
+    ],
+)
+def test_only_the_other_person_and_an_amount(text, role):
+    assert said.just_them(text, TODAY, "Arjun" if role == "home" else None, role)
+
+
+@pytest.mark.parametrize(
+    "text,role",
+    [
+        ("to Arjun 50000", "home"),
+        ("അർജുന് 50000", "home"),
+        ("अर्जुन को 50000", "home"),
+        ("from Amma 50000", "payer"),
+        ("അമ്മയിൽ നിന്ന് 50000", "payer"),
+        ("Arjun shoes 50000", "home"),
+        ("Arjun stores 50000", "home"),
+        ("Arjun 50000?", "home"),
+        ("Arjun 50000 20000", "home"),
+        ("Amma medicine 50000", "payer"),
+        ("50000", "home"),
+        ("Rajan 50000", "home"),
+    ],
+)
+def test_anything_more_or_the_other_way_round_is_left_to_the_reader(text, role):
+    assert not said.just_them(text, TODAY, "Arjun" if role == "home" else None, role)
+
+
 def test_an_ending_after_a_hyphen_as_a_voice_service_writes_it():
     assert said.asks_left("Home Fund-ൽ എത്ര ബാക്കിയുണ്ട്?")
     assert payer("Home Fund-ലേക്ക് 46000 അയച്ചു").amount_minor == 4_600_000

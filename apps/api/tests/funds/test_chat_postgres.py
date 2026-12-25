@@ -329,11 +329,11 @@ def test_money_the_home_got_from_anyone_is_asked_about_and_never_counted_twice(c
     ],
 )
 def test_the_payers_name_beside_an_amount_is_asked_about(chat, text, fw):
-    """Neither "sent" nor "paid" was said, or a voice note lost the word."""
+    """Neither "sent" nor "paid" was said, and the AI readers don't agree on it."""
     _payer, home = together(chat, language="en")
     saved, ask = home.say(text)
     assert saved["buttons"] and ask["text"] == fw.entry_ask_home("Arjun")
-    assert balance(chat, home).spent_minor == 1_200_000
+    assert balance(chat, home).spent_minor == 0, "never taken out of the fund"
     (added,) = home.tap([ask], "yes")
     found = balance(chat, home)
     assert (found.added_minor, found.spent_minor) == (1_200_000, 0)
@@ -347,6 +347,24 @@ def test_the_payers_name_beside_an_amount_is_asked_about(chat, text, fw):
         assert (row.direction, row.kind) == ("in", "transfer")
     # Undone: it was other money that came in, not spending.
     home.tap([added], "undo")
+    found = balance(chat, home)
+    assert (found.added_minor, found.spent_minor) == (0, 0)
+
+
+def test_a_voice_note_that_lost_the_word_for_sent_is_asked_about(chat):
+    _payer, home = together(chat, language="en")
+    _saved, ask = home.say("Arjun 12000 പഴച്ചു")
+    assert ask["text"] == fund_malayalam.entry_ask_home("Arjun")
+    assert balance(chat, home).spent_minor == 1_200_000, "read as paid until they answer"
+    home.tap([ask], "yes")
+    found = balance(chat, home)
+    assert (found.added_minor, found.spent_minor) == (1_200_000, 0)
+
+
+def test_no_leaves_the_payers_name_and_an_amount_out_of_the_fund(chat):
+    _payer, home = together(chat, language="en")
+    _saved, ask = home.say("Arjun 12000")
+    assert home.tap([ask], "no")[0]["text"] == fund_english.ENTRY_KEPT
     found = balance(chat, home)
     assert (found.added_minor, found.spent_minor) == (0, 0)
 
@@ -365,7 +383,8 @@ def test_the_payers_name_after_they_added_it_is_the_same_money(chat):
 @pytest.mark.parametrize("text", ["Amma 46000", "home 46000", "wife 46000"])
 def test_family_beside_an_amount_from_the_payer_is_asked_about_too(chat, text):
     payer, _home = together(chat, language="en")
-    _saved, ask = payer.say(text)
+    saved, ask = payer.say(text)
+    assert "₹46,000 paid" in saved["text"], "never as money they got"
     assert ask["text"] == fund_english.ENTRY_ASK_PAYER
     payer.tap([ask], "yes")
     assert balance(chat, payer).added_minor == 4_600_000

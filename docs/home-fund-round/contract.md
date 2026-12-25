@@ -98,8 +98,10 @@ Only for people in a fund, apart from the words "home fund" (`whatsapp/fund.py`,
   the three languages and in English letters. Anything else goes to the diary's reader exactly as before, whose
   instructions didn't change. A caption on a photo isn't read, so a photo's entry is made private with the button.
 - **A name and an amount, nothing else.** "Arjun 50000" at home, or "Amma 50000" from the payer, says neither sent nor
-  paid, and a voice note can lose the word. FinBoy saves it, then asks whether it is money for the fund (from ₹1,000),
-  or whether it is the same money when it was already added. "Yes" turns the entry into a transfer that came in.
+  paid, and the AI readers don't agree on it. By rule it is read as the money sent home (received at home, paid by the
+  payer), whatever the reader made of it. From ₹1,000 FinBoy then asks whether it is money for the fund, or the same
+  money when it was already added. When a voice note lost the word for "sent", the reader's entry stays and FinBoy asks
+  too; "Yes" turns it into a transfer that came in.
 - **Names in any script** (`funds/names.py`). A payer who typed "Arjun" is recognised when the family writes or says
   അർജുൻ or अर्जुन, with Malayalam's endings. Each spelling becomes its sounds; Raj stays apart from Rajan.
 - **Joining.** The invitation is a link that opens WhatsApp with "Join Home Fund" and a one-time code typed in; it
