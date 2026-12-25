@@ -25,7 +25,7 @@ export const FUND_LANDING: Record<"en" | "ml", FundLandingCopy> = {
     other: { href: "/ml/home-fund", lang: "ml", label: "മലയാളം" },
     skip: "Skip to content",
     metadata: {
-      title: "Home Fund: know what's left at home | FinBoy",
+      title: "Home Fund: know what's left at home",
       description:
         "You send the money, your family spends it. With a Home Fund on WhatsApp, you both see what's left. Free to start, and your family never pays.",
     },
@@ -131,7 +131,7 @@ export const FUND_LANDING: Record<"en" | "ml", FundLandingCopy> = {
     other: { href: "/home-fund", lang: "en", label: "English" },
     skip: "ഉള്ളടക്കത്തിലേക്ക്",
     metadata: {
-      title: "ഹോം ഫണ്ട്: വീട്ടിൽ എത്ര ബാക്കിയുണ്ടെന്ന് അറിയാം | FinBoy",
+      title: "ഹോം ഫണ്ട്: വീട്ടിൽ എത്ര ബാക്കിയുണ്ടെന്ന് അറിയാം",
       description:
         "പണം അയക്കുന്നത് നിങ്ങൾ, ചെലവാക്കുന്നത് വീട്ടുകാർ. WhatsApp-ലെ ഹോം ഫണ്ടിൽ ബാക്കി എത്രയെന്ന് രണ്ടുപേർക്കും കാണാം. തുടങ്ങാൻ സൗജന്യം.",
     },

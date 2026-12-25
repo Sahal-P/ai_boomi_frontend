@@ -23,7 +23,14 @@ test.describe("a build without them", () => {
   test.use({ scenario: { authRequired: true, signedIn: false, whatsapp: true } });
 
   test("neither page exists, and nothing public names or links to them", async ({ page, request }) => {
-    for (const { path } of PAGES) expect((await request.get(path)).status()).toBe(404);
+    for (const { path } of PAGES) {
+      const answer = await request.get(path);
+      expect(answer.status()).toBe(404);
+      expect(await answer.text()).not.toMatch(/Home Fund|ഹോം ഫണ്ട്/);
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page).toHaveTitle("Page not found · FinBoy");
+    }
     for (const path of ["/", "/ml", "/pricing"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -43,6 +50,7 @@ test.describe("a visitor", () => {
       await page.goto(item.path);
       await expect(page.getByRole("heading", { level: 1, name: item.title })).toBeVisible();
       await expect(page.locator("main")).toHaveAttribute("lang", item.language);
+      await expect(page).toHaveTitle(/^[^|]+ · FinBoy$/); // the brand once
       const phones = page.locator("figure");
       await expect(phones).toHaveCount(2);
       for (const [index, side] of (["payer", "home"] as const).entries()) {
