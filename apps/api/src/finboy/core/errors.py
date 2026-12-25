@@ -69,6 +69,7 @@ class AccessError(Exception):
         # The Home Fund (docs/home-fund-round/contract.md).
         "in_a_fund": (409, "You're already in a Home Fund."),
         "fund_closed": (409, "This Home Fund has ended."),
+        "fund_name": (422, "Use letters only, up to three words."),
         "fund_full": (409, "Someone has already joined this Home Fund."),
         "fund_changed": (409, "This was changed somewhere else. Look at it again."),
         # Conversation round: a kept voice note or photo while R2 can't be reached.

@@ -40,6 +40,9 @@ export const sessionSchema = z.object({
   coach: z.boolean().default(false),
   // A household's own categories (docs/personal-categories/contract.md); off until released.
   personal_categories: z.boolean().default(false),
+  /** The Home Fund (docs/home-fund-round/contract.md): their side of one, and whether FinBoy may
+   * bring it up by itself. Null until released. */
+  home_fund: z.object({ role: z.enum(["payer", "home"]).nullable(), offered: z.boolean() }).nullable().default(null),
   /** FinBoy Premium; null while billing is off, when every household has everything. */
   plan: planSchema.nullable().default(null),
 });

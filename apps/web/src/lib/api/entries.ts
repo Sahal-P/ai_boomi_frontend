@@ -5,13 +5,25 @@ import { categorySchema } from "./money.ts";
 const day = z.iso.date();
 
 export const entryPreviewSchema = z.object({
-  kind: z.enum(["spent", "received", "due", "question", "unclear"]),
+  // home_fund (money sent home) and cash (from an ATM) only for someone in a Home Fund.
+  kind: z.enum(["spent", "received", "due", "question", "unclear", "home_fund", "cash"]),
   amount_minor: z.number().int().positive().nullable(),
   counterparty: z.string().max(80).nullable(),
   category: categorySchema,
   day: day.nullable(),
   due_date: day.nullable(),
   label: z.string().max(80).nullable(),
+  /** They said "personal": not from the Home Fund. */
+  private: z.boolean().default(false),
+  sent_home: z
+    .object({
+      amount_minor: z.number().int().positive().nullable(),
+      day,
+      foreign_amount: z.string().max(20).nullable(),
+      foreign_currency: z.string().length(3).nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type EntryPreview = z.infer<typeof entryPreviewSchema>;
 
@@ -23,6 +35,8 @@ export type EntryFields = {
   day: string | null;
   due_date: string | null;
   label: string | null;
+  /** At home in a Home Fund: not paid from it, and the other person never sees it. */
+  private?: boolean;
 };
 
 export const entrySavedSchema = z.object({
@@ -63,6 +77,7 @@ export const saveEntry = (fields: EntryFields) =>
             counterparty: fields.counterparty,
             category: fields.category,
             day: fields.day,
+            ...(fields.private ? { private: true } : {}),
           },
     ),
   });

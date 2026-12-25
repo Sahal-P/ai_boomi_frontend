@@ -8,6 +8,7 @@ const destinations: Record<string, string> = {
   "/sources": "Sources",
   "/connect": "Sources",
   "/privacy": "Privacy & data",
+  "/fund": "Home Fund",
 };
 
 export function destinationTitle(path: string): string | null {

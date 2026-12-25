@@ -88,6 +88,12 @@ const byCode: Record<string, string> = {
   category_name_invalid: "Use 1 to 3 words and up to 24 letters, without numbers. Nothing changed.",
   category_name_taken: "You already have a category with that name. Nothing changed.",
   category_not_found: "That category was already removed. Nothing changed.",
+  // Home Fund round (docs/home-fund-round/contract.md).
+  in_a_fund: "You're already in a Home Fund. Nothing changed. Refresh to see it.",
+  fund_closed: "This Home Fund has ended. Nothing changed.",
+  fund_name: "Use letters only, up to three words. Nothing changed.",
+  fund_full: "Someone has already joined this Home Fund, so no new invitation was made. Refresh to see it.",
+  fund_changed: "This was already changed, here or on WhatsApp. Refresh to see the latest.",
 };
 
 const byKind: Record<Problem["kind"], string> = {

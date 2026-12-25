@@ -21,3 +21,7 @@ export const PREMIUM_FEATURES = [
 
 /** Every new household's Premium days before the Free plan (or a payment) takes over. */
 export const TRIAL_DAYS = 30;
+
+/** The Home Fund's price, paid only by the person who sends the money, with Premium for both sides
+ *  (docs/home-fund-round/contract.md). */
+export const HOME_FUND_PRICE = { month: "₹299", year: "₹2,999" } as const;

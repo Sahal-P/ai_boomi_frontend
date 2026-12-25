@@ -61,6 +61,7 @@ export function useHouseholdSession() {
     advisor: view?.advisor ?? false,
     coach: view?.coach ?? false,
     personalCategories: view?.personal_categories ?? false,
+    homeFund: view?.home_fund ?? null,
     plan: view?.plan ?? null,
     refresh,
     updatePlan,

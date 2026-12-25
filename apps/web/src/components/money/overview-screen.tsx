@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { PlanNotice } from "@/components/billing/plan-notice";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { EmptyState, LoadingPanel, RefreshingLabel } from "@/components/feedback/states";
+import { FamilyHero, PayerLine } from "@/components/fund/home-fund-card";
 import { EmptyMonthArt, NoRecordsArt } from "@/components/illustrations/scenes";
 import { BudgetsCard } from "@/components/money/budgets-card";
 import { ForYouCard } from "@/components/money/for-you-card";
@@ -32,6 +33,7 @@ import { useQueryUpdate } from "@/hooks/use-query-update";
 import { useRecordsChanged } from "@/hooks/use-records-changed";
 import { useResource } from "@/hooks/use-resource";
 import { chatLink } from "@/lib/api/auth";
+import { getFund } from "@/lib/api/fund";
 import {
   formatMoney,
   getObligations,
@@ -294,10 +296,15 @@ export function OverviewScreen() {
   const [obligation, setObligation] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
   const quickAdd = useQuickAdd();
-  const { signIn, coach } = useHouseholdAccess();
+  const { signIn, coach, homeFund } = useHouseholdAccess();
+  const role = homeFund?.role ?? null;
+  const fund = useResource(role ? `home-fund:${period ? `${period.year}-${period.month}` : "current"}` : null, (signal) =>
+    getFund(period, signal),
+  );
   useRecordsChanged(() => {
     setChanges((value) => value + 1);
     summary.reload();
+    fund.reload();
   });
   const data = summary.stale ? null : summary.data;
   const empty = data && !data.income_transaction_count && !data.outflow_transaction_count && !data.commitment_count;
@@ -325,7 +332,10 @@ export function OverviewScreen() {
               size="icon"
               aria-label="Refresh"
               className="shrink-0"
-              onClick={summary.reload}
+              onClick={() => {
+                summary.reload();
+                fund.reload();
+              }}
               disabled={summary.status === "loading" || summary.status === "refreshing"}
             >
               <RefreshCw aria-hidden="true" />
@@ -335,6 +345,8 @@ export function OverviewScreen() {
       />
       <RefreshingLabel active={summary.status === "refreshing"}>Refreshing…</RefreshingLabel>
       <PlanNotice />
+      {role === "home" && <FamilyHero page={fund} period={period} />}
+      {role === "payer" && empty && <PayerLine page={fund} />}
       {summary.status === "loading" && <LoadingPanel label="Loading your month…" />}
       {summary.error !== null && (
         <ProblemNotice
@@ -381,7 +393,8 @@ export function OverviewScreen() {
       )}
       {data && !empty && (
         <>
-          <Hero summary={data} period={period} />
+          {role !== "home" && <Hero summary={data} period={period} />}
+          {role === "payer" && <PayerLine page={fund} />}
           <Attention summary={data} />
           {/* The coach speaks about now, so only the current month shows it (advisor phase 3). */}
           {coach && !period && <ForYouCard version={changes} />}

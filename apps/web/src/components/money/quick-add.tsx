@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, Mic, Plus, RotateCcw, Square } from "lucide-react";
+import { Check, House, Mic, Plus, RotateCcw, Square } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
+import { useHouseholdAccess } from "@/components/app-shell/household-context";
 import { PremiumPill } from "@/components/billing/premium-pill";
 import { usePremium } from "@/components/billing/premium-provider";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { ThinkingOrb } from "@/components/feedback/thinking-orb";
+import { PrivateSwitch } from "@/components/fund/private-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,6 +29,7 @@ import {
   previewEntry,
   saveEntry,
 } from "@/lib/api/entries";
+import { addMoney, changeMoney } from "@/lib/api/fund";
 import { categories, formatMoney, inputPaise, updateObligation } from "@/lib/api/money";
 import { decide } from "@/lib/api/transactions";
 import { istDate } from "@/lib/dates";
@@ -46,6 +49,8 @@ type Draft = {
   who: string;
   category: EntryFields["category"];
   date: string;
+  /** At home in a Home Fund: not paid from it. */
+  private: boolean;
 };
 
 function draftFrom(preview: EntryPreview): Draft {
@@ -57,6 +62,7 @@ function draftFrom(preview: EntryPreview): Draft {
     category: preview.category,
     // A due whose date wasn't read stays empty, so it is chosen rather than silently today.
     date: (kind === "due" ? preview.due_date ?? "" : preview.day ?? istDate(new Date())),
+    private: preview.private,
   };
 }
 
@@ -86,7 +92,12 @@ export function QuickAdd({
   const wide = useMediaQuery("(min-width: 640px)");
   const action = useAction();
   const [text, setText] = useState("");
-  const [hint, setHint] = useState<"question" | "unclear" | null>(null);
+  const [hint, setHint] = useState<"question" | "unclear" | "cash" | null>(null);
+  // "sent 50000 home" by someone in a Home Fund: money for the fund, never an entry.
+  const [sentHome, setSentHome] = useState<EntryPreview["sent_home"]>(null);
+  const [added, setAdded] = useState<{ id: string; amount: number; waiting: boolean; undone: boolean } | null>(null);
+  const { homeFund } = useHouseholdAccess();
+  const atHome = homeFund?.role === "home";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState<{ result: EntrySaved; summary: string } | null>(null);
   const [undone, setUndone] = useState(false);
@@ -106,6 +117,8 @@ export function QuickAdd({
   function reset() {
     setText("");
     setHint(null);
+    setSentHome(null);
+    setAdded(null);
     setDraft(null);
     setSaved(null);
     setUndone(false);
@@ -123,13 +136,37 @@ export function QuickAdd({
     const sentence = text.trim();
     if (!sentence) return;
     setHint(null);
+    setSentHome(null);
     const preview = await action.run("read", "FinBoy couldn't read that", () => previewEntry(sentence));
     if (!preview) return;
-    if (preview.kind === "question" || preview.kind === "unclear" || !preview.amount_minor) {
-      setHint(preview.kind === "question" ? "question" : "unclear");
+    if (preview.kind === "home_fund" && preview.sent_home) {
+      setSentHome(preview.sent_home);
+      return;
+    }
+    if (preview.kind === "question" || preview.kind === "unclear" || preview.kind === "cash" || !preview.amount_minor) {
+      setHint(preview.kind === "question" || preview.kind === "cash" ? preview.kind : "unclear");
       return;
     }
     setDraft(draftFrom(preview));
+  }
+
+  async function addToFund() {
+    if (!sentHome?.amount_minor) return;
+    const { amount_minor, day, foreign_amount, foreign_currency } = sentHome;
+    const result = await action.run("save", "The money wasn't added", () =>
+      addMoney({ amount_minor, day, ...(foreign_amount && foreign_currency ? { foreign_amount, foreign_currency } : {}) }),
+    );
+    if (!result) return;
+    setAdded({ id: result.topup_id, amount: amount_minor, waiting: result.same_as !== null, undone: false });
+    onSaved();
+  }
+
+  async function undoAdded() {
+    if (!added) return;
+    const page = await action.run("undo", "It wasn't taken out", () => changeMoney(added.id, { action: "remove" }));
+    if (!page) return;
+    setAdded({ ...added, undone: true });
+    onSaved();
   }
 
   async function save() {
@@ -143,6 +180,7 @@ export function QuickAdd({
         category: draft.category,
         day: draft.kind === "due" ? null : draft.date,
         due_date: draft.kind === "due" ? draft.date : null,
+        ...(atHome && draft.kind === "spent" && draft.private ? { private: true } : {}),
       }),
     );
     if (!result) return;
@@ -179,11 +217,11 @@ export function QuickAdd({
       <SheetContent
         side={wide ? "right" : "bottom"}
         className="gap-0 overflow-y-auto p-5 data-[side=bottom]:max-h-[92dvh] sm:max-w-md sm:p-6"
-        aria-describedby={saved ? undefined : `${ids}-description`}
+        aria-describedby={saved || added ? undefined : `${ids}-description`}
       >
         <SheetHeader className="p-0">
           <SheetTitle className="text-xl">Add money in or out</SheetTitle>
-          {!saved && (
+          {!saved && !added && (
             <SheetDescription id={`${ids}-description`}>
               {draft
                 ? "Nothing is added until you save."
@@ -192,7 +230,34 @@ export function QuickAdd({
           )}
         </SheetHeader>
 
-        {saved ? (
+        {added ? (
+          <div className="mt-5 space-y-4" role="status">
+            <p className="flex items-center gap-3 rounded-2xl bg-sunflower/50 p-4 text-base font-semibold">
+              <House className="size-5 shrink-0" aria-hidden="true" />
+              {added.undone
+                ? `Taken out of the Home Fund: ${formatMoney(added.amount)}`
+                : added.waiting
+                  ? `Is ${formatMoney(added.amount)} the same money that was already added? Answer on the Home Fund page.`
+                  : `Added to the Home Fund: ${formatMoney(added.amount)}`}
+            </p>
+            {action.problem && <ProblemNotice problem={action.problem} />}
+            <div className="flex flex-wrap gap-2">
+              {!added.undone && !added.waiting && (
+                <Button variant="outline" onClick={() => void undoAdded()} disabled={action.busy !== null}>
+                  <RotateCcw aria-hidden="true" /> {action.busy === "undo" ? "Undoing…" : "Undo"}
+                </Button>
+              )}
+              <Button asChild>
+                <Link href="/fund" onClick={() => changeOpen(false)}>
+                  Open the Home Fund
+                </Link>
+              </Button>
+              <Button variant="ghost" onClick={() => changeOpen(false)} disabled={action.busy !== null}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : saved ? (
           <div className="mt-5 space-y-4" role="status">
             <p className="flex items-center gap-3 rounded-2xl bg-sunflower/50 p-4 text-base font-semibold">
               <Check className="size-5 shrink-0" aria-hidden="true" />
@@ -321,6 +386,9 @@ export function QuickAdd({
                 </select>
               </div>
             )}
+            {atHome && draft.kind === "spent" && (
+              <PrivateSwitch checked={draft.private} onChange={(value) => setDraft({ ...draft, private: value })} />
+            )}
             {action.problem && <ProblemNotice problem={action.problem} />}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="lg" disabled={action.busy !== null || !validAmount || !validDate}>
@@ -360,6 +428,7 @@ export function QuickAdd({
               onChange={(event) => {
                 setText(event.target.value);
                 setHint(null);
+                setSentHome(null);
               }}
               onKeyDown={(event) => {
                 // One sentence, so Enter works like Next. Shift+Enter still breaks the line, and
@@ -381,6 +450,7 @@ export function QuickAdd({
                   onClick={() => {
                     setText(example.text);
                     setHint(null);
+                    setSentHome(null);
                   }}
                 >
                   {example.text}
@@ -395,6 +465,30 @@ export function QuickAdd({
                 </Link>
                 .
               </p>
+            )}
+            {hint === "cash" && (
+              <p role="status" className="rounded-2xl bg-white/70 p-3 text-sm leading-relaxed">
+                Taking out cash isn&apos;t spending, so there&apos;s nothing to add. Add what you spend it on.
+              </p>
+            )}
+            {sentHome && (
+              <div role="status" className="space-y-3 rounded-2xl bg-white/70 p-3 text-sm leading-relaxed">
+                <p>
+                  {sentHome.amount_minor ? (
+                    <>
+                      That&apos;s money for the Home Fund: <strong>{formatMoney(sentHome.amount_minor)}</strong>
+                      {sentHome.foreign_amount && ` (${Number(sentHome.foreign_amount).toLocaleString("en-US")} ${sentHome.foreign_currency})`}.
+                    </>
+                  ) : (
+                    "That's money for the Home Fund. Add the rupees too, like “sent 2000 AED home, 46000”."
+                  )}
+                </p>
+                {sentHome.amount_minor && (
+                  <Button type="button" size="sm" disabled={action.busy !== null} onClick={() => void addToFund()}>
+                    <House aria-hidden="true" /> {action.busy === "save" ? "Adding…" : "Add it to the Home Fund"}
+                  </Button>
+                )}
+              </div>
             )}
             {hint === "unclear" && (
               <p role="status" className="rounded-2xl bg-white/70 p-3 text-sm leading-relaxed">
@@ -437,7 +531,7 @@ export function QuickAdd({
                 disabled={action.busy !== null || listening || voice.state.step === "transcribing"}
                 onClick={() => {
                   action.clear();
-                  setDraft({ kind: "spent", amount: "", who: "", category: "other", date: today });
+                  setDraft({ kind: "spent", amount: "", who: "", category: "other", date: today, private: false });
                 }}
               >
                 Enter manually

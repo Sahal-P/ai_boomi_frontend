@@ -25,9 +25,11 @@ const fieldLabels: Record<string, string> = {
   merged_into_id: "Merged into",
   user_locked_fields: "Fields you control",
   personal_category_id: "Your category",
+  fund_id: "Home Fund",
 };
 
 function value(field: string, raw: unknown, ownNames: ReadonlyMap<string, string>): string {
+  if (field === "fund_id") return raw ? "Paid from it" : "Kept private";
   if (raw === null || raw === undefined) return "Not set";
   // Revisions keep the id; a name the household removed since has no label left.
   if (field === "personal_category_id" && typeof raw === "string") return ownNames.get(raw) ?? "A removed category";

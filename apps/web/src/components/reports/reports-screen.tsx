@@ -1,14 +1,15 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, ChartColumn, FileText, ListChecks, Plus, Table2 } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, FileText, ListChecks, Plus } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useHouseholdAccess } from "@/components/app-shell/household-context";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { usePremium } from "@/components/billing/premium-provider";
-import { ColumnChart, type ColumnGroup, type ColumnSeries } from "@/components/charts/column-chart";
-import { DonutChart } from "@/components/charts/donut-chart";
+import { CategorySpending } from "@/components/charts/category-spending";
+import type { ColumnGroup, ColumnSeries } from "@/components/charts/column-chart";
+import { MonthByMonth, monthName } from "@/components/charts/month-by-month";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { EmptyState, LoadingPanel, RefreshingLabel } from "@/components/feedback/states";
 import { EmptyMonthArt } from "@/components/illustrations/scenes";
@@ -34,25 +35,15 @@ import {
   type MoneySummary,
   type Period,
 } from "@/lib/api/money";
-import { daysCounted, foldSlices, sharePercent, type Slice } from "@/lib/charts";
+import { daysCounted } from "@/lib/charts";
 import { monthLabel, monthsBack, rangeLabel, recentMonths, type Month } from "@/lib/dates";
-import { categoryLabels } from "@/lib/labels";
 import { describeProblem } from "@/lib/messages";
-import { cn } from "@/lib/utils";
 
-// Spending's amber ramp, darkest for the largest slice; the folded tail is grey.
-const RAMP = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
-const SERIES: ColumnSeries[] = [
+const SERIES: [ColumnSeries, ColumnSeries] = [
   { key: "in", label: "Money in", swatch: "bg-chart-in" },
   { key: "out", label: "Money out", swatch: "bg-chart-out" },
 ];
-const shortMonth = new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" });
-const monthName = (month: Month) => shortMonth.format(new Date(Date.UTC(month.year, month.month - 1, 1)));
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-function sliceLabel(key: Slice["key"]) {
-  return key === "rest" ? "Everything else" : categoryLabels[key];
-}
 
 /** Three figures: spent (against the month before, for one month), money in, and a daily average. */
 function Figures({
@@ -107,96 +98,16 @@ function Figures({
 
 /** The donut and its legend table: every category with its amount and share, each a link. */
 function Categories({ summary, period, label }: { summary: MoneySummary; period: Period; label: string }) {
-  const [active, setActive] = useState<string | null>(null);
-  const { slices, spending, refunds, total_minor } = foldSlices(summary.categories);
-  // Few slices spread across the whole ramp, so neighbours never sit one step apart.
-  const named = slices.filter((slice) => slice.key !== "rest").length;
-  const step = (index: number) => (named > 1 ? Math.round((index * (RAMP.length - 1)) / (named - 1)) : 2);
-  const colour = new Map<string, string>(
-    slices.map((slice, index) => [slice.key, slice.key === "rest" ? "var(--chart-rest)" : (RAMP[step(index)] ?? "var(--chart-rest)")]),
-  );
-  const drawn = new Set<string>(slices.map((slice) => slice.key));
-  const sliceOf = (category: string) => (drawn.has(category) ? category : "rest");
-  const readout = slices.find((slice) => slice.key === active);
-  const link = (category: string) => `/transactions?category=${category}&status=confirmed${periodSearch(period)}`;
   return (
-    <section aria-labelledby="where-title" className="surface rounded-3xl p-5 sm:p-6">
-      <h2 id="where-title" className="text-lg font-semibold">Where your money went</h2>
-      <p className="mt-1 text-xs text-ink-soft">Confirmed spending by category. Tap a slice or a row.</p>
-      {!slices.length ? (
-        <p className="mt-4 text-sm text-ink-soft">No confirmed spending in {label} yet.</p>
-      ) : (
-        <div className="mt-5 grid items-center gap-6 sm:grid-cols-[minmax(0,13rem)_1fr]">
-          <DonutChart
-            slices={slices.map((slice) => ({ key: slice.key, share: slice.share, color: colour.get(slice.key) ?? "var(--chart-rest)" }))}
-            active={active}
-            onActive={setActive}
-          >
-            <span className="block text-xs font-medium text-ink-soft">{readout ? sliceLabel(readout.key) : "Spent"}</span>
-            <span className="mt-1 block text-lg font-semibold tracking-[-0.02em] tabular-nums sm:text-xl">
-              {formatMoney(readout ? readout.amount_minor : total_minor)}
-            </span>
-            <span className="block text-xs text-ink-soft">{readout ? sharePercent(readout.share) : label}</span>
-          </DonutChart>
-          <table className="w-full text-sm">
-            <caption className="sr-only">Confirmed spending by category</caption>
-            {/* Headers for screen readers; the row stays in the table so the columns keep them. */}
-            <thead>
-              <tr>
-                <th scope="col"><span className="sr-only">Category</span></th>
-                <th scope="col"><span className="sr-only">Amount</span></th>
-                <th scope="col"><span className="sr-only">Share</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {spending.map((row) => {
-                const key = sliceOf(row.category);
-                return (
-                  <tr
-                    key={row.category}
-                    className={cn("transition-opacity duration-300", active !== null && active !== key && "opacity-45")}
-                    onPointerEnter={() => setActive(key)}
-                    onPointerLeave={() => setActive(null)}
-                  >
-                    <td className="py-1 pr-2">
-                      <Link
-                        href={link(row.category)}
-                        onFocus={() => setActive(key)}
-                        onBlur={() => setActive(null)}
-                        className="flex min-h-9 items-center gap-2.5 rounded-lg font-medium underline-offset-4 hover:underline"
-                      >
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: colour.get(key) }} aria-hidden="true" />
-                        {categoryLabels[row.category]}
-                      </Link>
-                    </td>
-                    <td className="py-1 text-right font-semibold tabular-nums">{formatMoney(row.amount_minor)}</td>
-                    <td className="w-12 py-1 pl-2 text-right text-ink-soft tabular-nums">
-                      {sharePercent(row.amount_minor / total_minor)}
-                    </td>
-                  </tr>
-                );
-              })}
-              {refunds.map((row) => (
-                <tr key={row.category}>
-                  <td className="py-1 pr-2">
-                    <Link href={link(row.category)} className="flex min-h-9 items-center gap-2.5 rounded-lg font-medium underline-offset-4 hover:underline">
-                      <span className="size-2.5 shrink-0 rounded-full border border-positive" aria-hidden="true" />
-                      {categoryLabels[row.category]}
-                    </Link>
-                  </td>
-                  <td colSpan={2} className="py-1 text-right font-semibold text-positive tabular-nums">
-                    Net refund {formatMoney(-row.amount_minor)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="mt-4 text-xs leading-relaxed text-ink-soft">
-        Refunds count against the original purchase&apos;s category. Transfers between your own accounts aren&apos;t spending.
-      </p>
-    </section>
+    <CategorySpending
+      rows={summary.categories}
+      title="Where your money went"
+      note="Confirmed spending by category. Tap a slice or a row."
+      label={label}
+      empty={`No confirmed spending in ${label} yet.`}
+      href={(category) => `/transactions?category=${category}&status=confirmed${periodSearch(period)}`}
+      footer="Refunds count against the original purchase's category. Transfers between your own accounts aren't spending."
+    />
   );
 }
 
@@ -212,7 +123,6 @@ function Trend({
   chosen: string;
   caption: string;
 }) {
-  const [table, setTable] = useState(false);
   const results = trend.stale ? null : trend.data;
   const groups: ColumnGroup[] = results
     ? months.map((month, index) => ({
@@ -224,58 +134,12 @@ function Trend({
       }))
     : [];
   return (
-    <section aria-labelledby="trend-title" className="surface rounded-3xl p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="trend-title" className="text-lg font-semibold">Month by month</h2>
-        <Button variant="ghost" size="sm" aria-pressed={table} onClick={() => setTable((value) => !value)}>
-          {table ? <ChartColumn aria-hidden="true" /> : <Table2 aria-hidden="true" />}
-          {table ? "Show chart" : "Show as table"}
-        </Button>
-      </div>
-      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
-        {SERIES.map((item) => (
-          <li key={item.key} className="flex items-center gap-1.5">
-            <span className={cn("size-2.5 rounded-full", item.swatch)} aria-hidden="true" />
-            {item.label}
-          </li>
-        ))}
-      </ul>
+    <MonthByMonth series={SERIES} groups={groups} caption={caption}>
       {trend.status === "loading" && <LoadingPanel className="mt-4 shadow-none" label="Loading the months…" />}
       {trend.error !== null && (
         <ProblemNotice className="mt-4" problem={describeProblem(trend.error, "Month by month couldn't be loaded")} onRetry={trend.reload} />
       )}
-      {groups.length > 0 && (
-        <>
-          {!table && (
-            <div className="mt-10">
-              <ColumnChart series={SERIES} groups={groups} />
-            </div>
-          )}
-          {/* Hidden from sight by a wrapper: a table sizes to its content, so it can't shrink itself. */}
-          <div className={cn("mt-4", !table && "sr-only")}>
-            <table className="w-full text-sm">
-              <caption className="sr-only">{caption}</caption>
-              <thead>
-                <tr className="text-left text-xs text-ink-soft">
-                  <th scope="col" className="py-2 font-medium">Month</th>
-                  <th scope="col" className="py-2 text-right font-medium">Money in</th>
-                  <th scope="col" className="py-2 text-right font-medium">Money out</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {groups.map((group) => (
-                  <tr key={group.key} className={group.emphasis ? "font-semibold" : undefined}>
-                    <th scope="row" className="py-2 text-left font-medium">{group.title}</th>
-                    <td className="py-2 text-right tabular-nums">{formatMoney(group.values[0] ?? 0)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatMoney(group.values[1] ?? 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </section>
+    </MonthByMonth>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { RecordAmount, RecordGlyph, SourceTags } from "@/components/records/record-bits";
 import type { Transaction } from "@/lib/api/money";
@@ -64,6 +65,11 @@ export function RecordRow({
           {row.dataset === "quarantined" && (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
               On hold
+            </span>
+          )}
+          {row.home_fund === "private" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+              <Lock className="size-3" aria-hidden="true" /> Private
             </span>
           )}
           <SourceTags row={row} />

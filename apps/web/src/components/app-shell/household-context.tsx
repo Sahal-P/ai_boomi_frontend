@@ -12,7 +12,8 @@ import type { Plan } from "@/lib/api/billing";
  * after a payment and `updatePlan` applies a plan the API just returned. `advisor` turns on the
  * advisor round: Ask for every household, its chats and the Memory page; `coach` its proactive
  * coach (Home's "For you"). `personalCategories` turns on a household's own categories (the
- * "Your categories" page and its names in the correction form).
+ * "Your categories" page and its names in the correction form). `homeFund` is their side of a Home
+ * Fund and whether FinBoy may bring it up; null until released.
  */
 export const HouseholdContext = createContext<{
   required: boolean;
@@ -22,6 +23,7 @@ export const HouseholdContext = createContext<{
   advisor: boolean;
   coach: boolean;
   personalCategories: boolean;
+  homeFund: SessionView["home_fund"];
   plan: Plan | null;
   refresh: () => Promise<void>;
   updatePlan: (plan: Plan) => void;
@@ -33,6 +35,7 @@ export const HouseholdContext = createContext<{
   advisor: false,
   coach: false,
   personalCategories: false,
+  homeFund: null,
   plan: null,
   refresh: async () => {},
   updatePlan: () => {},

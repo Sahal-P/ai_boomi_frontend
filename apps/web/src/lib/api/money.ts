@@ -112,6 +112,8 @@ export const transactionSchema = baseTransactionSchema.extend({
   /** The household's own name for the category (docs/personal-categories/contract.md); the record
    * still counts under `category`, the name's group. Older servers don't send it. */
   personal_category: z.object({ id: z.uuid(), name: z.string().min(1).max(100) }).nullable().default(null),
+  /** At home in a Home Fund: paid from it, or kept private. Null for everyone else. */
+  home_fund: z.enum(["paid", "private"]).nullable().default(null),
 });
 export type BaseTransaction = z.infer<typeof baseTransactionSchema>;
 export type Transaction = z.infer<typeof transactionSchema>;
@@ -130,7 +132,7 @@ export const coverageSchema = z.object({
 });
 export type Coverage = z.infer<typeof coverageSchema>;
 
-const categoryTotalSchema = z.object({
+export const categoryTotalSchema = z.object({
   category: categorySchema,
   amount_minor: integer,
   currency: z.literal("INR"),

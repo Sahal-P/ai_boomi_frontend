@@ -195,7 +195,7 @@ def page(
 def start(body: StartInput, settings: On, session: DB, user_id: CurrentUser) -> FundPage:
     name = members.clean_name(body.name)
     if name is None:
-        raise AccessError("invalid_name")
+        raise AccessError("fund_name")
     try:
         members.rename(members.start(session, user_id, body.role, "page"), name)
     except FundError:
@@ -238,7 +238,7 @@ def cancel_invites(settings: On, session: DB, user_id: CurrentUser) -> FundPage:
 def rename(body: NameInput, settings: On, session: DB, user_id: CurrentUser) -> FundPage:
     name = members.clean_name(body.name)
     if name is None:
-        raise AccessError("invalid_name")
+        raise AccessError("fund_name")
     members.rename(_seat(session, settings, user_id), name)
     session.commit()
     return _page(session, settings, user_id)

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { FakeAdminApi, type AdminScenario } from "./fake-admin-api.ts";
+import { FakeFund, FUND_TODAY, type FundScenario } from "./fake-fund.ts";
 
 /**
  * TEST-ONLY in-memory double of the FinBoy API contract v1.1 (docs/ux-round/api-contract.md).
@@ -38,6 +39,7 @@ type Tx = {
   extraction_quality: "complete" | "partial";
   payment_verification: "verified" | "unverified" | "failed";
   version: string;
+  home_fund?: "paid" | "private" | null;
 };
 type Decision = { id: string; action: string; created_at: string; undone_at: string | null; can_undo: boolean; before: Tx; after: string; others: Tx[] };
 type Obligation = {
@@ -206,6 +208,8 @@ export type Scenario = {
   statementImport?: boolean;
   /** Subscription round: the household's plan; unset means billing is off (`plan: null`). */
   plan?: PlanName;
+  /** Home Fund round: which side of a fund, and in what state (e2e/support/fake-fund.ts). */
+  fund?: FundScenario;
   /** Admin round: the admin panel's own double (e2e/support/fake-admin-api.ts). */
   admin?: AdminScenario;
   /** Advisor round: Ask for everyone, kept chats and the Memory page (ADVISOR_ENABLED). */
@@ -294,12 +298,14 @@ export class FakeFinBoyApi {
   receipt: "started" | "paid" | "scheduled" | "pending" | "failed" = "paid";
   payments: Json[] = [];
   admin: FakeAdminApi;
+  fund: FakeFund | null;
   private statements = new Map<string, { rows: Tx[]; polls: number }>();
   private polls = 0;
   private counter = 900;
 
   constructor(scenario: Scenario = {}) {
     this.admin = new FakeAdminApi(scenario.admin);
+    this.fund = scenario.fund ? new FakeFund(scenario.fund) : null;
     this.authRequired = scenario.authRequired ?? true;
     this.signedIn = scenario.signedIn ?? true;
     this.whatsapp = scenario.whatsapp ?? false;
@@ -318,6 +324,12 @@ export class FakeFinBoyApi {
         ? null
         : { id: ids.connection, provider: "gmail", account_email_masked: "ho***@example.test", status, last_synced_at: "2026-10-24T09:00:00+05:30" };
     if (!scenario.emptyLedger) this.seed(scenario.bulk ?? 0);
+    // At home in a fund, spending is paid from it; one entry was kept private.
+    if (this.fund?.role === "home") {
+      for (const row of this.transactions) {
+        if (row.status === "confirmed" && row.kind === "purchase") row.home_fund = row.merchant === "Sample Cafe" ? "private" : "paid";
+      }
+    }
     // Said on WhatsApp before the statement arrived: the statement's own row waits for review.
     if (this.statementImport && !scenario.emptyLedger) {
       this.transactions.push(tx(13, { merchant: "Milk", amount_minor: 50000, category: "groceries", occurred_at: "2026-09-03T08:00:00+05:30", source_modes: ["whatsapp_voice"], payment_verification: "unverified" }));
@@ -551,6 +563,7 @@ export class FakeFinBoyApi {
         plan: this.plan,
         advisor: this.advisor,
         coach: this.coach,
+        home_fund: this.fund?.session ?? null,
       });
     }
     if (path === "/api/v1/auth/whatsapp/start" && method === "POST" && this.whatsapp) {
@@ -637,6 +650,7 @@ export class FakeFinBoyApi {
       return ok({ items, data_version: String(this.version) });
     }
     if ((match = path.match(/^\/api\/v1\/money\/obligations\/([^/]+)$/))) return this.obligation(match[1] ?? "", method, body);
+    if (path.startsWith("/api/v1/fund")) return this.fundRoute(method, path, query, body);
     if (path === "/api/v1/transactions/page") return this.page(query);
     if (path === "/api/v1/exports") return this.export(query);
     if ((match = path.match(/^\/api\/v1\/transactions\/([^/]+)\/merge-candidates$/))) return this.candidates(match[1] ?? "");
@@ -1155,7 +1169,39 @@ export class FakeFinBoyApi {
 
   // ── Quick add ──────────────────────────────────────────────────────────────
   /** A small stand-in for the statement reader: one amount, a verb, nothing stored. */
-  private readEntry(text: string) {
+  /** The Home Fund's page; one of the home's own entries is private or paid here, too. */
+  private fundRoute(method: string, path: string, query: URLSearchParams, body: Json): FakeResponse {
+    if (!this.fund) return envelope(404, "http_error");
+    const entry = /^\/api\/v1\/fund\/entries\/(.+)$/.exec(path);
+    if (!entry) return this.fund.handle(method, path, query, body);
+    const row = this.transactions.find((item) => item.id === entry[1]);
+    if (!row || this.fund.role !== "home") return envelope(404, "not_found");
+    row.home_fund = body.private ? "private" : "paid";
+    return { status: 200, body: { home_fund: row.home_fund } };
+  }
+
+  /** Someone in a Home Fund: money sent home, cash and "personal" aren't read as usual. */
+  private readFundText(text: string) {
+    const sent = /^(?:sent|got) (?:([\d,]+) AED )?(?:home,? ?)?\(?([\d,]+)?\)?(?: home| from \w+)?$/i.exec(text);
+    const amount = sent?.[2]?.replaceAll(",", "");
+    if (!sent || (!amount && !sent[1])) return null;
+    return {
+      kind: "home_fund", amount_minor: null, counterparty: null, category: "other", day: null, due_date: null, label: null,
+      sent_home: {
+        amount_minor: amount ? Number(amount) * 100 : null, day: FUND_TODAY,
+        foreign_amount: sent[1]?.replaceAll(",", "") ?? null, foreign_currency: sent[1] ? "AED" : null,
+      },
+    };
+  }
+
+  private readEntry(text: string): Json {
+    if (this.fund?.role) {
+      const sent = this.readFundText(text);
+      if (sent) return sent;
+      const nothing = { amount_minor: null, counterparty: null, category: "other", day: null, due_date: null, label: null };
+      if (this.fund.role === "home" && /\batm\b/i.test(text)) return { kind: "cash", ...nothing };
+      if (this.fund.role === "home" && / personal$/i.test(text)) return { ...this.readEntry(text.replace(/ personal$/i, "")), private: true };
+    }
     const amount = text.match(/\d[\d,]*/)?.[0]?.replaceAll(",", "");
     const kind = /\?|^how|^what/i.test(text)
       ? "question"
@@ -1205,8 +1251,10 @@ export class FakeFinBoyApi {
       occurred_at: `${String(body.day ?? TODAY)}T12:00:00+05:30`,
       status: "confirmed",
       source_modes: ["manual_entry"],
+      ...(this.fund?.role === "home" && body.kind === "spent" ? { home_fund: body.private ? ("private" as const) : ("paid" as const) } : {}),
     });
     this.transactions.unshift(row);
+    if (row.home_fund === "paid") this.fund?.record({ day: String(body.day), payee: row.merchant, category: row.category, amount: row.amount_minor });
     const decision: Decision = {
       id: uuid("90000000", this.counter++),
       action: "confirm",

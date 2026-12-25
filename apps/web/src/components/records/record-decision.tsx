@@ -4,6 +4,7 @@ import { BadgeCheck, CircleAlert, GitMerge, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
+import { PrivateSwitch } from "@/components/fund/private-switch";
 import { CorrectionForm, type FormSubmit } from "@/components/records/correction-form";
 import { MergePanel } from "@/components/records/merge-panel";
 import { RecordAmount, SourceTags } from "@/components/records/record-bits";
@@ -12,8 +13,10 @@ import { RecordHistory } from "@/components/records/record-history";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHouseholdAccess } from "@/components/app-shell/household-context";
+import { useAction } from "@/hooks/use-action";
 import { useRecord, type DecisionOutcome } from "@/hooks/use-record";
 import { useResource } from "@/hooks/use-resource";
+import { keepPrivate } from "@/lib/api/fund";
 import { listPersonalCategories } from "@/lib/api/personal-categories";
 import type { DecisionRequest } from "@/lib/api/transactions";
 import { formatDayTime } from "@/lib/dates";
@@ -30,6 +33,7 @@ import {
   statusLabels,
 } from "@/lib/labels";
 import { describeProblem } from "@/lib/messages";
+import { emitRecordsChanged } from "@/lib/record-events";
 import { cn } from "@/lib/utils";
 
 const doneCopy: Record<DecisionRequest["action"], string> = {
@@ -95,6 +99,7 @@ export function RecordDecision({
   showUndo?: boolean;
 }) {
   const record = useRecord(id);
+  const sharing = useAction();
   // The household's own categories, for the category choice and the history's names.
   const { personalCategories } = useHouseholdAccess();
   const names = useResource(personalCategories ? "personal-categories" : null, (signal) =>
@@ -242,6 +247,23 @@ export function RecordDecision({
           <dd className="mt-0.5 font-medium">{extractionLabel(tx)}</dd>
         </div>
       </dl>
+
+      {tx.home_fund !== null && (
+        <div className="space-y-3">
+          <PrivateSwitch
+            checked={tx.home_fund === "private"}
+            disabled={sharing.busy !== null}
+            onChange={(value) =>
+              void sharing.run("private", "That wasn't changed", () => keepPrivate(tx.id, value)).then((done) => {
+                if (!done) return;
+                record.detail.replace({ ...detail, transaction: { ...tx, home_fund: done.home_fund } });
+                emitRecordsChanged();
+              })
+            }
+          />
+          {sharing.problem && <ProblemNotice problem={sharing.problem} />}
+        </div>
+      )}
 
       {quarantined && (
         <p className="flex gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">

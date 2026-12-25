@@ -4,6 +4,7 @@ import {
   Brain,
   ChevronsUpDown,
   CircleUserRound,
+  House,
   Inbox,
   Keyboard,
   LogOut,
@@ -37,6 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useHomeFundLink } from "@/components/fund/home-fund-card";
 import { setGlassLook, useGlassLook } from "@/components/liquid-glass/glass-store";
 import { useLiquidGlass } from "@/components/liquid-glass/use-liquid-glass";
 import { useHealth } from "@/hooks/use-health";
@@ -163,6 +165,7 @@ function GlassLookChoice() {
 /** Sources, Privacy & data, feedback, shortcuts, the glass look and sign-out: one menu everywhere. */
 function AccountItems({ signOut }: { signOut: ReturnType<typeof useGuardedSignOut> }) {
   const { required, household, plan, advisor, personalCategories } = useHouseholdAccess();
+  const homeFund = useHomeFundLink();
   // Feedback carries the screen it came from, as a path only (docs/feedback-round/contract.md).
   const pathname = usePathname();
   const feedback = pathname && pathname !== "/feedback" ? `/feedback?from=${encodeURIComponent(pathname)}` : "/feedback";
@@ -184,6 +187,13 @@ function AccountItems({ signOut }: { signOut: ReturnType<typeof useGuardedSignOu
               <span className="block">Plan</span>
               <span className="block text-xs text-ink-soft">{statusLine(plan)}</span>
             </span>
+          </GuardedLink>
+        </DropdownMenuItem>
+      )}
+      {homeFund && (
+        <DropdownMenuItem asChild className="min-h-11 px-2">
+          <GuardedLink href="/fund">
+            <House aria-hidden="true" /> Home Fund
           </GuardedLink>
         </DropdownMenuItem>
       )}
