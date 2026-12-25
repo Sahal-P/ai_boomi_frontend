@@ -890,6 +890,7 @@ See `docs/home-fund-round/contract.md`. Off until `HOME_FUND_ENABLED`; FinBoy me
 - **At home** each reply ends with what's left. The saved card's third button is Private in place of Category; typing
   "category" still opens the list. Taking out cash saves nothing.
 - **What's left.** "how much is left?" and "this month" answer from the fund, for both people.
+- **Ending.** When one person leaves, the other is told once, under their next reply.
 - **Settings.** "home fund" again: the low limit, both messages, a name, what the family shares, and leaving. Leaving
   asks first and closes the fund for both.
 - **Outside the 24-hour window** the payer's messages need an approved template; without one they wait.

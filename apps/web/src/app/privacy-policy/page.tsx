@@ -149,9 +149,10 @@ export default function PrivacyPolicyPage() {
         </li>
         <li>Both of you see the money added, the total spent and what&apos;s left.</li>
         <li>
-          The person who sends the money also sees totals by category, like groceries or bills,
-          unless the person at home turns that off. They see single entries (the day, who was paid,
-          the category and the amount) only if the person at home chooses to share them.
+          The person who sends the money also sees each month&apos;s totals by category, like
+          groceries or bills, unless the person at home turns that off. They see single entries (the
+          day, who was paid, the category and the amount) only if the person at home chooses to
+          share them.
         </li>
         <li>
           They never see an entry kept private, or the messages, voice notes, photos, chats with Ask

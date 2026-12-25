@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 // What the two people would see: FinBoy's own replies, checked against the bot by
 // apps/api/tests/whatsapp/test_fund_page_chat.py. Drawn, with nothing to press.
-const TIMES = { payer: ["9:02 pm", "9:02 pm", "7:30 pm"], home: ["6:41 pm", "6:41 pm", "6:55 pm", "6:55 pm"] } as const;
+const TIMES = { payer: ["9:02 am", "9:02 am", "7:30 pm"], home: ["6:41 pm", "6:41 pm", "6:55 pm", "6:55 pm"] } as const;
 
 function Text({ text, sent }: { text: string; sent: boolean }) {
   return (

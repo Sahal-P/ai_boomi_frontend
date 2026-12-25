@@ -605,7 +605,7 @@ From feat/finboy-trial-setup e2b100b (production is a1e25d7) the human asked for
 - **Money sent is never an entry.** The payer adds it, the home logs its spending in its own chat, and both see what's
   left. "personal" keeps an entry out of the fund and away from the payer.
 - **`services/funds/views.py` decides who sees what, once.** Every screen, message, file and answer reads it. Never add
-  another way to read a fund.
+  another way to read a fund. Until the home shares its entries the payer gets whole months only.
 - **The payer pays** ₹299 a month or ₹2,999 a year, with Premium for both. The home never sees a price, a trial or a
   payment, in the chat, on the website or from the API.
 - **The payer hears** when the fund runs low and once a week, in their own evening, at most one unasked message a day.

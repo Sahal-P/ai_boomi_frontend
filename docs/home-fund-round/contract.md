@@ -69,12 +69,17 @@ Ask all read from it.
 | Private entries, undone ones, ones waiting for a check | Never |
 | Messages, voice notes and photos | Never |
 
+- **Whole months.** Until the home shares its entries, the payer's totals cover whole months, whatever period
+  the page, the file or Ask is asked for: one day's total is often one purchase. The balance and the weekly
+  summary are the only finer figures.
 - A shared entry has no ID, so the payer has nothing to ask another route for. A refund never borrows the
   category of a private purchase.
+- Ask never singles out an amount, hints that something is hidden or guesses what a payment was.
 - The home sees all of its own fund, what the payer added, and nothing about paying: its view has no plan.
 - While the payer's side is paused the payer sees only the money they added.
 - Either person can leave at any time, which closes the fund for both. Nobody sees anything of the
-  other's from that moment, and the home keeps its diary.
+  other's from that moment, and the home keeps its diary. Whoever didn't end it is told once, under their next
+  reply (`fund_members.ended_told_at`); a payer also hears that its AutoPay is off.
 - Erasing the home's account removes the money added to its fund. Erasing the payer's leaves the home's
   diary alone.
 
@@ -87,11 +92,13 @@ Only for people in a fund, apart from the words "home fund" (`whatsapp/fund.py`,
 | "sent 50000 home", "घर 50000 भेजे", "വീട്ടിലേക്ക് 50000 അയച്ചു" | Adds money. With only a foreign amount it asks for the rupees |
 | "tea 20 personal", or 🔒 Private under an entry | Keeps that entry out of the fund |
 | "ATM 10000", "took out 5000 cash" | Saves nothing: taking out cash isn't spending |
-| "how much is left?", "this month" | Answers from the fund, with no model |
+| "how much is left?", "this month" | Answers from the fund, with no model. "This month" from a payer with a diary of their own answers from that, with what's left under it |
 
 - **Rules, not a model.** A message about money sent home counts only when every word of it is a known one, in
   the three languages and in English letters. Anything else goes to the diary's reader exactly as before, whose
   instructions didn't change. A caption on a photo isn't read, so a photo's entry is made private with the button.
+- **Names in any script** (`funds/names.py`). A payer who typed "Arjun" is recognised when the family writes or says
+  അർജുൻ or अर्जुन, with Malayalam's endings. Each spelling becomes its sounds; Raj stays apart from Rajan.
 - **Joining.** The invitation is a link that opens WhatsApp with "Join Home Fund" and a one-time code typed in; it
   works once, for seven days. The person sees what will be shared and taps Join. For someone new, joining is also
   their sign-up; "No, thanks" keeps nothing about them. A code is removed before a message is kept.
