@@ -21,6 +21,7 @@ from finboy.core.errors import error_response
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Commitment, Transaction
 from finboy.services.accounts import usage
+from finboy.services.funds import members, said
 from finboy.services.ingestion.types import Category
 from finboy.services.money import merchants, personal_categories
 from finboy.services.money.models import Correction
@@ -36,14 +37,26 @@ class EntryText(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class SentHome(BaseModel):
+    """ "sent 2000 AED home (46000)" by someone in a Home Fund: money for the fund, not an entry."""
+
+    amount_minor: int | None  # None: only the amount abroad was said
+    day: date
+    foreign_amount: Decimal | None = None
+    foreign_currency: str | None = None
+
+
 class EntryPreview(BaseModel):
-    kind: Literal["spent", "received", "due", "question", "unclear"]
-    amount_minor: int | None
-    counterparty: str | None
-    category: Category
-    day: date | None
-    due_date: date | None
-    label: str | None
+    # home_fund and cash only for someone in a Home Fund (docs/home-fund-round/contract.md).
+    kind: Literal["spent", "received", "due", "question", "unclear", "home_fund", "cash"]
+    amount_minor: int | None = None
+    counterparty: str | None = None
+    category: Category = "other"
+    day: date | None = None
+    due_date: date | None = None
+    label: str | None = None
+    private: bool = False  # they said "personal"
+    sent_home: SentHome | None = None
 
 
 class EntrySave(BaseModel):
@@ -85,8 +98,29 @@ class EntrySaved(BaseModel):
 @router.post("/preview")
 def preview(body: EntryText, request: Request, session: DB, user_id: CurrentUser) -> EntryPreview:
     settings = request.app.state.settings
+    text, private = body.text, False
+    seat = members.seat_for(session, settings, user_id)
+    if seat is not None:
+        # By the rules the chat uses, before the reader: none of this is an entry.
+        name = members.shown_name(session, seat.other) if seat.other else None
+        found = said.sent(text, today_ist(), role=seat.role, names=(name,) if name else ())
+        if found is not None:
+            return EntryPreview(
+                kind="home_fund",
+                sent_home=SentHome(
+                    amount_minor=found.amount_minor,
+                    day=found.day,
+                    foreign_amount=found.foreign.amount if found.foreign else None,
+                    foreign_currency=found.foreign.currency if found.foreign else None,
+                ),
+            )
+        if seat.role == "home":
+            if said.cash_out(text, today_ist()):
+                return EntryPreview(kind="cash")
+            rest = said.private(text)
+            text, private = rest or text, rest is not None
     usage.use(session, settings, user_id, "ai")
-    reading = statement.read_statement(body.text, settings, today_ist())
+    reading = statement.read_statement(text, settings, today_ist())
     if reading.kind in {"budget", "goal", "holding"}:
         # Budgets and the savings goal are set on the Overview, not through quick add, and money
         # in hand is never an entry.
@@ -103,6 +137,7 @@ def preview(body: EntryText, request: Request, session: DB, user_id: CurrentUser
         day=reading.day,
         due_date=reading.due_date,
         label=reading.label,
+        private=private,
     )
 
 

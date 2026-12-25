@@ -337,3 +337,38 @@ def test_an_entry_from_before_they_joined_has_no_label(world):
     assert [(row["id"], row["home_fund"]) for row in rows] == [(str(old), None)]
     with world.pg() as session:
         assert session.scalar(select(Transaction.fund_id).where(Transaction.id == old)) is None
+
+
+def test_quick_add_knows_money_sent_home_cash_and_personal(pair, monkeypatch):
+    from finboy.api.v1 import entries as routes
+    from finboy.services.whatsapp.statement import Statement
+
+    world, payer, home, _ = pair
+    heard = []
+
+    def reader(text, *_args):
+        heard.append(text)
+        return Statement("spent", 90_000, "Shoes", day=today_ist(), category="shopping")
+
+    monkeypatch.setattr(routes.statement, "read_statement", reader)
+
+    def preview(web, text):
+        return web.post("/api/v1/entries/preview", json={"text": text}).json()
+
+    with site(world, payer) as web:
+        sent = preview(web, "sent 50000 home")
+        assert (sent["kind"], sent["sent_home"]["amount_minor"]) == ("home_fund", 5_000_000)
+        abroad = preview(web, "sent 2000 AED home (46000)")["sent_home"]
+        assert (abroad["foreign_amount"], abroad["foreign_currency"]) == ("2000", "AED")
+        assert abroad["amount_minor"] == 4_600_000
+        assert heard == [], "read by rules"
+        assert preview(web, "atm withdrawal 10000")["kind"] == "spent", "the payer's own cash"
+        assert preview(web, "shoes 900 personal")["private"] is False
+    heard.clear()
+    with site(world, home) as web:
+        assert preview(web, "atm withdrawal 10000")["kind"] == "cash" and heard == []
+        kept = preview(web, "shoes 900 personal")
+        assert (kept["kind"], kept["private"], heard) == ("spent", True, ["shoes 900"])
+        assert preview(web, "shoes 900")["private"] is False
+    with site(world, world.person()) as web:
+        assert preview(web, "sent 50000 home")["kind"] == "spent", "nobody else sees a change"
