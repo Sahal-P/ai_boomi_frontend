@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 
 import { MlLanding } from "@/components/marketing/ml-landing";
 import { publicMetadata, SOCIAL_IMAGE } from "@/lib/seo/metadata";
+import { publicNumber } from "@/lib/seo/public-number";
 
 const title = "കണക്കുപുസ്തകം, ഇനി WhatsApp-ൽ";
 const description =
@@ -15,11 +16,6 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#fed234" };
 
-// FinBoy's public WhatsApp number, read when the page is built, so the button opens the chat from
-// the first paint (docs/ad-journey-round/contract.md). Without it the page asks the API first.
-const NUMBER = /^[0-9]{7,20}$/;
-
 export default function MalayalamPage() {
-  const number = process.env.FINBOY_WHATSAPP_NUMBER ?? "";
-  return <MlLanding number={NUMBER.test(number) ? number : null} />;
+  return <MlLanding number={publicNumber()} />;
 }

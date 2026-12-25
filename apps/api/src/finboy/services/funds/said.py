@@ -460,6 +460,8 @@ _ABOUT = _set(
     "kya hai shuru karo karna dikhao banao banana mera hamara ka ki me batao",
     "എന്താണ് എന്ത് തുടങ്ങൂ തുടങ്ങണം തുടങ്ങുക കാണിക്കൂ കാണിക്ക് കാണണം വേണം എന്റെ ഞങ്ങളുടെ ഒരു ഹായ്",
     "enthanu thudangu thudanganam thudangoo kaanikku kanikku venam ente oru",
+    # The greeting FinBoy's own pages prefill, and its other spellings.
+    "hey namaste namaskar namaskaram नमस्ते नमस्कार हैलो हाय നമസ്കാരം നമസ്തേ ഹലോ ഫിൻബോയ് फिनबॉय",
 )
 _LEFT = _set(
     "left remaining remains balance बचा बचे बची बाकी बैलेंस bacha bache bachi baki baaki balance",

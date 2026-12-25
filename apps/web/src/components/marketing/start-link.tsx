@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useVisit } from "@/hooks/use-visit";
 import { useWhatsAppEntry } from "@/hooks/use-whatsapp-entry";
-import { greeting, tapVisit, type PageLanguage } from "@/lib/api/visits";
+import { greeting, tapVisit, type PageAbout, type PageLanguage } from "@/lib/api/visits";
 import { DASHBOARD, WEB_START, type WhatsAppEntry } from "@/lib/whatsapp-entry";
 
 type Entry = { entry: WhatsAppEntry; ref: string | null };
@@ -18,13 +18,15 @@ export function WhatsAppEntryProvider({
   children,
   language = "en",
   number = null,
+  about,
 }: {
   children: ReactNode;
   language?: PageLanguage;
   number?: string | null;
+  about?: PageAbout;
 }) {
   const ref = useVisit(language);
-  const entry = useWhatsAppEntry(greeting(language, ref), number);
+  const entry = useWhatsAppEntry(greeting(language, ref, about), number);
   const value = useMemo(() => ({ entry, ref }), [entry, ref]);
   return <EntryContext value={value}>{children}</EntryContext>;
 }
@@ -51,12 +53,15 @@ export function StartLink({
   after,
   short = false,
   labels = ENGLISH,
+  dashboard = DASHBOARD,
 }: {
   className?: string;
   before?: ReactNode;
   after?: ReactNode;
   short?: boolean;
   labels?: Labels;
+  /** Where someone already signed in goes. */
+  dashboard?: string;
 }) {
   const { entry, ref } = useContext(EntryContext);
   const label = labels[entry.kind];
@@ -90,7 +95,7 @@ export function StartLink({
     );
   }
   return (
-    <Link href={entry.kind === "web" ? WEB_START : DASHBOARD} className={className}>
+    <Link href={entry.kind === "web" ? WEB_START : dashboard} className={className}>
       {content}
     </Link>
   );

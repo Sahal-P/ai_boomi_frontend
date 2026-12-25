@@ -25,3 +25,9 @@ export const TRIAL_DAYS = 30;
 /** The Home Fund's price, paid only by the person who sends the money, with Premium for both sides
  *  (docs/home-fund-round/contract.md). */
 export const HOME_FUND_PRICE = { month: "₹299", year: "₹2,999" } as const;
+export const HOME_FUND_FEATURES = [
+  "One balance for the person who sends money and the family at home",
+  "One summary a week, and a message when it runs low",
+  "FinBoy Premium for both of you",
+  "If someone on Premium starts a Home Fund, it takes Premium's place: nobody pays for both",
+] as const;

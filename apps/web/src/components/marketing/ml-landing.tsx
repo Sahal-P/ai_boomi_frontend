@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Brand } from "@/components/brand";
 import { SiteFooter } from "@/components/marketing/final-cta";
+import { FundBand } from "@/components/marketing/fund-band";
 import { StartLink, WhatsAppEntryProvider } from "@/components/marketing/start-link";
 import { PREMIUM_PRICE } from "@/lib/business";
 import { TRIAL_DAYS } from "@/lib/pricing";
@@ -154,6 +155,7 @@ export function MlLanding({ number }: { number: string | null }) {
             </figure>
           </div>
         </section>
+        <FundBand language="ml" />
       </main>
       <SiteFooter />
     </WhatsAppEntryProvider>

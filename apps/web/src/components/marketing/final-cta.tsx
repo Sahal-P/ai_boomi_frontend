@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/brand";
 import { StartLink } from "@/components/marketing/start-link";
 import { Reveal } from "@/components/motion/reveal";
 import { SceneSlot } from "@/components/three/scene-slot";
+import { HOME_FUND_PAGE } from "@/lib/home-fund-page";
 import { features } from "@/lib/seo/content";
 
 export function FinalCta() {
@@ -58,6 +59,11 @@ export function SiteFooter() {
               {item.title}
             </Link>
           ))}
+          {HOME_FUND_PAGE && (
+            <Link href="/home-fund" className="hover:text-ink">
+              Home Fund
+            </Link>
+          )}
           <Link href="/guides" className="hover:text-ink">
             Money guides
           </Link>

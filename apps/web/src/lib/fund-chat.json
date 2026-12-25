@@ -1,0 +1,106 @@
+{
+  "en": {
+    "payer": [
+      {
+        "from": "you",
+        "text": "sent 50000 home",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ Added to the Home Fund: ₹50,000. Left: ₹64,200",
+        "buttons": [
+          "↩️ Undo",
+          "✏️ Amount"
+        ]
+      },
+      {
+        "from": "finboy",
+        "text": "🏠 Your Home Fund this week\nAdded: ₹50,000\nSpent: ₹500\nLeft: *₹63,700*\nMost on: Groceries",
+        "buttons": []
+      }
+    ],
+    "home": [
+      {
+        "from": "you",
+        "text": "fish 500",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ Saved: ₹500 paid\n🏷️ Groceries\n👤 fish\n📅 Today\n🏠 Home Fund: ₹63,700 left",
+        "buttons": [
+          "↩️ Undo",
+          "✏️ Amount",
+          "🔒 Private"
+        ]
+      },
+      {
+        "from": "you",
+        "text": "shoes 900 personal",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ Saved: ₹900 paid\n🏷️ Shopping\n👤 shoes\n📅 Today\n🔒 Private: not from the Home Fund",
+        "buttons": [
+          "↩️ Undo",
+          "✏️ Amount",
+          "🏠 Use Home Fund"
+        ]
+      }
+    ]
+  },
+  "ml": {
+    "payer": [
+      {
+        "from": "you",
+        "text": "വീട്ടിലേക്ക് 50000 അയച്ചു",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ ഹോം ഫണ്ടിൽ ചേർത്തു: ₹50,000. ബാക്കി: ₹64,200",
+        "buttons": [
+          "↩️ തിരിച്ചെടുക്കുക",
+          "✏️ തുക"
+        ]
+      },
+      {
+        "from": "finboy",
+        "text": "🏠 ഈ ആഴ്ച നിങ്ങളുടെ ഹോം ഫണ്ട്\nചേർത്തത്: ₹50,000\nചെലവ്: ₹500\nബാക്കി: *₹63,700*\nകൂടുതൽ ചെലവായത്: പലചരക്ക്",
+        "buttons": []
+      }
+    ],
+    "home": [
+      {
+        "from": "you",
+        "text": "മീൻ 500",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ ചേർത്തു: ₹500 കൊടുത്തു\n🏷️ പലചരക്ക്\n👤 മീൻ\n📅 ഇന്ന്\n🏠 ഹോം ഫണ്ട്: ₹63,700 ബാക്കി",
+        "buttons": [
+          "↩️ തിരിച്ചെടുക്കുക",
+          "✏️ തുക",
+          "🔒 സ്വകാര്യം"
+        ]
+      },
+      {
+        "from": "you",
+        "text": "ചെരിപ്പ് 900 സ്വകാര്യം",
+        "buttons": []
+      },
+      {
+        "from": "finboy",
+        "text": "✅ ചേർത്തു: ₹900 കൊടുത്തു\n🏷️ ഷോപ്പിംഗ്\n👤 ചെരിപ്പ്\n📅 ഇന്ന്\n🔒 സ്വകാര്യം: ഹോം ഫണ്ടിൽ നിന്നല്ല",
+        "buttons": [
+          "↩️ തിരിച്ചെടുക്കുക",
+          "✏️ തുക",
+          "🏠 ഹോം ഫണ്ടിൽ നിന്ന്"
+        ]
+      }
+    ]
+  }
+}

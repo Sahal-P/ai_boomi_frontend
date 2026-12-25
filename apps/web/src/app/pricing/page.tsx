@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal/legal-page";
 import { BUSINESS, PREMIUM_PRICE } from "@/lib/business";
-import { FREE_FEATURES, PREMIUM_FEATURES, TRIAL_DAYS } from "@/lib/pricing";
+import { HOME_FUND_PAGE } from "@/lib/home-fund-page";
+import { FREE_FEATURES, HOME_FUND_FEATURES, HOME_FUND_PRICE, PREMIUM_FEATURES, TRIAL_DAYS } from "@/lib/pricing";
 
 export const metadata: Metadata = {
   robots: { index: true, follow: true },
@@ -55,6 +56,27 @@ export default function PricingPage() {
           <Features items={PREMIUM_FEATURES} />
         </section>
       </div>
+
+      {HOME_FUND_PAGE && (
+        <section aria-labelledby="fund-plan" className="mt-4 rounded-3xl bg-well p-6 ring-1 ring-ink/5">
+          <h2 id="fund-plan" className="mt-0!">
+            Home Fund
+          </h2>
+          <p className="text-4xl font-extrabold tracking-[-0.04em] tabular-nums">
+            {HOME_FUND_PRICE.month}
+            <span className="text-base font-semibold tracking-normal"> a month, or {HOME_FUND_PRICE.year} a year</span>
+          </p>
+          <p className="text-sm text-ink-soft">
+            For someone who sends money home. They pay, the family never does. First {TRIAL_DAYS} days free, once.
+          </p>
+          <Features items={HOME_FUND_FEATURES} />
+          <p className="mt-5 text-sm">
+            <Link href="/home-fund" className="font-semibold underline underline-offset-4">
+              How the Home Fund works
+            </Link>
+          </p>
+        </section>
+      )}
 
       <h2>Your free month</h2>
       <ul>

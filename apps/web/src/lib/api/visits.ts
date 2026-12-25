@@ -51,9 +51,16 @@ export function readUtm(search: string): Utm {
   };
 }
 
-/** The WhatsApp greeting a page prefills; FinBoy reads it as the greeting alone. */
-export function greeting(language: PageLanguage, ref: string | null): string {
-  const words = GREETINGS[language];
+/** What a page's greeting asks for besides hello. */
+export type PageAbout = "home-fund";
+const ABOUT: Record<PageAbout, Record<PageLanguage, string>> = {
+  "home-fund": { en: "Home Fund", hi: "होम फंड", ml: "ഹോം ഫണ്ട്" },
+};
+
+/** The WhatsApp greeting a page prefills; FinBoy reads it as the greeting alone, or as asking for
+ *  what the page is about ("Hi FinBoy, Home Fund"). */
+export function greeting(language: PageLanguage, ref: string | null, about?: PageAbout): string {
+  const words = about ? `${GREETINGS[language]}, ${ABOUT[about][language]}` : GREETINGS[language];
   return ref && REF_PATTERN.test(ref) ? `${words} (ref ${ref})` : words;
 }
 

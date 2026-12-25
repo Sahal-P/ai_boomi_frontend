@@ -5,6 +5,7 @@ import { publicMetadata, SITE_URL, SITE_TITLE, SITE_DESCRIPTION } from "@/lib/se
 import { CorrectionsSection } from "@/components/marketing/corrections-section";
 import { FaqSection } from "@/components/marketing/faq-section";
 import { FinalCta, SiteFooter } from "@/components/marketing/final-cta";
+import { FundBand } from "@/components/marketing/fund-band";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { PlansSection } from "@/components/marketing/plans-section";
@@ -53,6 +54,7 @@ export default function Home() {
           <CorrectionsSection />
           <VoiceSection />
           <PlansSection />
+          <FundBand language="en" />
           <TrustSection />
           <ProductMosaic />
           <FaqSection />
