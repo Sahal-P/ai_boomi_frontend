@@ -220,6 +220,22 @@ def _plain(text: str, today: date) -> tuple[str, date]:
     return durations.strip(dates.strip(text, said.spans)), said.day or today
 
 
+def family(word: str) -> bool:
+    """The home, or someone of the family, in the words of the person who sends the money."""
+    word = fold(word)
+    return word in HOME or any(word in forms for forms in RELATIONS.values())
+
+
+def them(text: str, name: str | None, role: Role) -> str | None:
+    """The other person, as a message names them: by their name, or by the payer as family."""
+    for word in re.split(r"[\s,.:;!?()]+", _whole(text)):
+        if name is not None and word and named(word, (name,)):
+            return name
+        if role == "payer" and family(word):
+            return word
+    return None
+
+
 def _asks(text: str) -> bool:
     return "?" in text or "？" in text
 

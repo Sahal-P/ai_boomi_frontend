@@ -167,8 +167,11 @@ def by_rules(text: str, _settings: Settings, today: date) -> list[Statement]:
         amount = parse_amount(part, entry=True)
         got = re.search(r"\bgot\b|കിട്ടി|मिले", part)
         name = re.sub(r"[\d,.]+|\bgot\b", "", part).strip() or None
+        alone = name in {"Arjun", "അർജുൻ", "अर्जुन", "Amma", "home", "wife"}
         category = (
-            "health"
+            "other"  # nobody says what "Arjun 12000" was: no payee and no category
+            if alone
+            else "health"
             if "medicine" in part
             else "other_income"
             if got
@@ -180,7 +183,7 @@ def by_rules(text: str, _settings: Settings, today: date) -> list[Statement]:
             Statement(
                 "received" if got else "spent" if amount else "unclear",
                 amount,
-                name if amount and not got else None,
+                name if amount and not got and not alone else None,
                 "unknown",
                 today,
                 category,  # type: ignore[arg-type]

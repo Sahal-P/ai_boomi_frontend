@@ -518,7 +518,7 @@ def _handle(conversation: Conversation) -> str | None:
     if entry is not None:
         logger.info("diary.read_as_entry", extra={"stage": reading.kind})
         readings = [entry]
-    readings = fund.mark(readings, prepared)
+    readings = fund.fill_name(conversation, fund.mark(readings, prepared), text)
     reading = readings[0]
     if reading.kind == "holding":
         logger.info("diary.not_saved", extra={"stage": "holding"})

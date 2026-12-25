@@ -864,7 +864,7 @@ def _from_entry(conversation: Conversation, seat: Seat, entry: Transaction) -> s
     added = topups.add(session, seat, entry.amount_minor, _day(entry), entry_id=entry.id)
     if added.topup.status == "asked":
         topups.keep_both(session, seat, added.topup)  # they just said it is other money
-    topups.mark_transfer(session, seat.me.user_id, entry.id, reason="home_fund")
+    topups.mark_transfer(session, seat, entry.id)
     logger.info("fund.money_added", extra={"stage": seat.role, "outcome": "entry"})
     return _added(conversation, seat, added.topup)
 
@@ -944,9 +944,12 @@ def _offer(conversation: Conversation, text: str, buttons: list[tuple[str, str]]
 
 def _ask_entry(conversation: Conversation, seat: Seat, entry: Transaction) -> bool:
     session, fw = conversation.session, words(conversation)
-    if entry.direction != ("out" if seat.role == "payer" else "in") or entry.kind == "transfer":
+    if entry.kind == "transfer":
         return False
-    twin = topups.match(session, seat, entry)
+    names_them = _names_them(conversation, seat, entry)
+    if entry.direction != topups.way(seat.role) and not (names_them and seat.role == "home"):
+        return False
+    twin = topups.match(session, seat, entry, names_them=names_them)
     if twin is not None:
         mine = twin.added_by == seat.role
         text = (
@@ -964,7 +967,7 @@ def _ask_entry(conversation: Conversation, seat: Seat, entry: Transaction) -> bo
         )
         _offer(conversation, text, _same_buttons(card, fw))
         return True
-    if not _looks_like_it(conversation, seat, entry):
+    if not names_them and not _looks_like_it(conversation, seat, entry):
         return False
     card = prompts.open_prompt(
         session,
@@ -984,6 +987,15 @@ def _ask_entry(conversation: Conversation, seat: Seat, entry: Transaction) -> bo
         [(prompts.button(card, "yes"), fw.YES), (prompts.button(card, "no"), fw.NO)],
     )
     return True
+
+
+def _names_them(conversation: Conversation, seat: Seat, entry: Transaction) -> bool:
+    """A larger entry for just the other person, like "Arjun 50000", or "Amma 50000" from the
+    payer. It says neither sent nor paid, and is most likely the money sent home."""
+    if entry.amount_minor < ASK_FROM or not (payee := (entry.merchant or "").split()):
+        return False
+    name = other_name(conversation, seat)
+    return all(said.them(word, name, seat.role) for word in payee)
 
 
 def _looks_like_it(conversation: Conversation, seat: Seat, entry: Transaction) -> bool:
@@ -1166,6 +1178,24 @@ def mark(readings: list[Statement], prepared: Prepared | None) -> list[Statement
             for reading, private in zip(readings, prepared.private, strict=True)
         ]
     return [replace(reading, private=True) for reading in readings]
+
+
+def fill_name(conversation: Conversation, readings: list[Statement], text: str) -> list[Statement]:
+    """The reader leaves the name out of "Arjun 50000", because nobody says what it was. FinBoy
+    keeps it, so the entry shows who it names and is asked about (`_names_them`)."""
+    reading = readings[0]
+    if (
+        len(readings) != 1
+        or reading.kind != "spent"
+        or reading.counterparty
+        or reading.private
+        or (reading.amount_minor or 0) < ASK_FROM
+        or reading.category not in topups.UNSORTED
+        or (seat := seat_of(conversation)) is None
+    ):
+        return readings
+    name = said.them(text, other_name(conversation, seat), seat.role)
+    return readings if name is None else [replace(reading, counterparty=name)]
 
 
 # --- Settings ------------------------------------------------------------------------------------

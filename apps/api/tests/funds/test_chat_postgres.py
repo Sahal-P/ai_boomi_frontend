@@ -320,6 +320,64 @@ def test_money_the_home_got_from_anyone_is_asked_about_and_never_counted_twice(c
     assert balance(chat, home).added_minor == 1_200_000
 
 
+@pytest.mark.parametrize(
+    "text,fw",
+    [
+        ("Arjun 12000", fund_english),
+        ("അർജുൻ 12000", fund_malayalam),
+        ("अर्जुन 12000", fund_hindi),
+    ],
+)
+def test_the_payers_name_beside_an_amount_is_asked_about(chat, text, fw):
+    """Neither "sent" nor "paid" was said, or a voice note lost the word."""
+    _payer, home = together(chat, language="en")
+    saved, ask = home.say(text)
+    assert saved["buttons"] and ask["text"] == fw.entry_ask_home("Arjun")
+    assert balance(chat, home).spent_minor == 1_200_000
+    (added,) = home.tap([ask], "yes")
+    found = balance(chat, home)
+    assert (found.added_minor, found.spent_minor) == (1_200_000, 0)
+    assert "₹12,000" in added["text"]
+    with chat.pg() as session:
+        (row,) = session.scalars(
+            select(Transaction).where(
+                Transaction.user_id == home.household(), Transaction.amount_minor == 1_200_000
+            )
+        )
+        assert (row.direction, row.kind) == ("in", "transfer")
+    # Undone: it was other money that came in, not spending.
+    home.tap([added], "undo")
+    found = balance(chat, home)
+    assert (found.added_minor, found.spent_minor) == (0, 0)
+
+
+def test_the_payers_name_after_they_added_it_is_the_same_money(chat):
+    payer, home = together(chat, language="en")
+    payer.say("sent 60000 home")
+    (big,) = home.say("Arjun 60000")  # a large amount is checked before it is saved
+    *_, ask = home.tap([big], "yes")
+    assert ask["text"].startswith("⚠️ Arjun already added ₹60,000 on")
+    home.tap([ask], "fundsame")
+    found = balance(chat, home)
+    assert (found.added_minor, found.spent_minor) == (6_000_000, 0)
+
+
+@pytest.mark.parametrize("text", ["Amma 46000", "home 46000", "wife 46000"])
+def test_family_beside_an_amount_from_the_payer_is_asked_about_too(chat, text):
+    payer, _home = together(chat, language="en")
+    _saved, ask = payer.say(text)
+    assert ask["text"] == fund_english.ENTRY_ASK_PAYER
+    payer.tap([ask], "yes")
+    assert balance(chat, payer).added_minor == 4_600_000
+
+
+@pytest.mark.parametrize("text", ["Arjun 500", "Arjun stores 12000", "Rajan 12000"])
+def test_small_amounts_shops_and_other_people_are_just_spending(chat, text):
+    _payer, home = together(chat, language="en")
+    (saved,) = home.say(text)
+    assert saved["buttons"] and balance(chat, home).spent_minor > 0
+
+
 # --- Spending at home -----------------------------------------------------------------------------
 
 

@@ -10,6 +10,7 @@ income. Callers commit.
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -159,7 +160,7 @@ def undo(session: Session, seat: Seat, topup: FundTopup) -> None:
 def restore(session: Session, seat: Seat, topup: FundTopup) -> None:
     entry = topup.sent_entry_id if seat.role == "payer" else topup.received_entry_id
     if entry is not None:
-        mark_transfer(session, seat.me.user_id, entry, reason="home_fund")
+        mark_transfer(session, seat, entry)
     _counted(seat, topup)
     session.flush()
 
@@ -186,24 +187,36 @@ def _linked(role: Role):
     return FundTopup.sent_entry_id if role == "payer" else FundTopup.received_entry_id
 
 
-def mark_transfer(session: Session, user_id: UUID, entry_id: UUID, *, reason: str) -> None:
-    """The entry is money moving within the family: neither spending nor income."""
+def way(role: Role) -> Literal["out", "in"]:
+    """How money for the fund looks in this person's own diary."""
+    return "out" if role == "payer" else "in"
+
+
+def mark_transfer(session: Session, seat: Seat, entry_id: UUID) -> None:
+    """The entry is money moving within the family: neither spending nor income. "Arjun 50000",
+    read as paid to Arjun, turns into money that came in."""
+    row = session.get(Transaction, entry_id)
+    wrong = row is not None and row.direction != way(seat.role)
     correct_transaction(
         session,
-        user_id=user_id,
+        user_id=seat.me.user_id,
         transaction_id=entry_id,
+        direction=way(seat.role) if wrong else None,
         kind="transfer",
         category="transfer",
-        reason=reason,
+        reason="home_fund",
     )
 
 
-def match(session: Session, seat: Seat, row: Transaction) -> FundTopup | None:
+def match(
+    session: Session, seat: Seat, row: Transaction, *, names_them: bool = False
+) -> FundTopup | None:
     """The money already added that this person's own entry is about: the payer's payment out, or
-    the home's money in, of the same rupees around the same day."""
-    if row.direction != ("out" if seat.role == "payer" else "in") or row.kind == "transfer":
+    the home's money in, of the same rupees around the same day. An entry that names the other
+    person can be read either way."""
+    if row.kind == "transfer" or row.occurred_at is None:
         return None
-    if row.category not in UNSORTED or row.occurred_at is None:
+    if not names_them and (row.direction != way(seat.role) or row.category not in UNSORTED):
         return None
     return session.scalar(
         select(FundTopup)
@@ -222,7 +235,7 @@ def match(session: Session, seat: Seat, row: Transaction) -> FundTopup | None:
 
 def link(session: Session, seat: Seat, topup: FundTopup, row: Transaction) -> None:
     """This entry is that money: it stops counting on its own."""
-    mark_transfer(session, seat.me.user_id, row.id, reason="home_fund")
+    mark_transfer(session, seat, row.id)
     _link(topup, seat.role, row.id)
     topup.updated_at = datetime.now(UTC)
     session.flush()
